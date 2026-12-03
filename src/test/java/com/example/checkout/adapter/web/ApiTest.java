@@ -92,6 +92,7 @@ class ApiTest {
         assertError(post("/api/carts/" + cartId + "/items", "{\"sku\":\"X\"}"), 400, "VALIDATION");
         assertError(post("/api/carts/" + cartId + "/items", "{\"sku\":\"NONE\",\"quantity\":1}"), 404, "NOT_FOUND");
         assertError(post("/api/orders", "{}"), 400, "VALIDATION");
+        assertError(post("/api/orders", "{\"cartId\":\"   \"}"), 400, "VALIDATION");
         assertError(post("/api/orders", "{\"cartId\":\"" + cartId + "\"}"), 422, "EMPTY_CART");
     }
 

@@ -8,7 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.example.checkout.adapter.memory.InMemoryCartRepository;
 import com.example.checkout.adapter.memory.InMemoryProductCatalog;
 import com.example.checkout.domain.Cart;
+import com.example.checkout.domain.CartLine;
 import com.example.checkout.domain.Money;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -51,5 +56,40 @@ class CartServiceTest {
         CheckoutException e = assertThrows(CheckoutException.class, () -> service.addItem(cart.id(), "NONE", 1));
         assertEquals("product NONE", e.detail());
         assertTrue(service.get(cart.id()).isEmpty());
+    }
+
+    @Test
+    void addedItemIsSavedToRepository() {
+        new CatalogService(products).create("TEA-1", "Tea", "120.50", false);
+        CartService persistent = new CartService(new CopyingCartRepository(), products, () -> "cart-copy");
+        Cart cart = persistent.create();
+        persistent.addItem(cart.id(), "TEA-1", 2);
+        Cart reloaded = persistent.get(cart.id());
+        assertEquals(1, reloaded.lines().size());
+        assertEquals(2, reloaded.lines().get(0).quantity());
+        assertEquals(Money.parse("241.00"), reloaded.subtotal());
+    }
+
+    private static final class CopyingCartRepository implements CartRepository {
+
+        private final Map<String, List<CartLine>> stored = new HashMap<>();
+
+        @Override
+        public void save(Cart cart) {
+            stored.put(cart.id(), cart.lines());
+        }
+
+        @Override
+        public Optional<Cart> find(String id) {
+            List<CartLine> lines = stored.get(id);
+            if (lines == null) {
+                return Optional.empty();
+            }
+            Cart copy = new Cart(id);
+            for (CartLine line : lines) {
+                copy.add(line.product(), line.quantity());
+            }
+            return Optional.of(copy);
+        }
     }
 }
