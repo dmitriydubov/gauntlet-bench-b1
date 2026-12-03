@@ -25,7 +25,11 @@ public final class CheckoutException extends RuntimeException {
     private final String detail;
 
     private CheckoutException(Kind kind, String code, String detail) {
-        super(code + ": " + detail);
+        this(kind, code, detail, null);
+    }
+
+    private CheckoutException(Kind kind, String code, String detail, Throwable cause) {
+        super(code + ": " + detail, cause);
         this.kind = kind;
         this.code = code;
         this.detail = detail;
@@ -33,6 +37,10 @@ public final class CheckoutException extends RuntimeException {
 
     public static CheckoutException invalid(String field) {
         return new CheckoutException(Kind.INVALID, "VALIDATION", field);
+    }
+
+    public static CheckoutException invalid(String field, Throwable cause) {
+        return new CheckoutException(Kind.INVALID, "VALIDATION", field, cause);
     }
 
     public static CheckoutException notFound(String what, String id) {

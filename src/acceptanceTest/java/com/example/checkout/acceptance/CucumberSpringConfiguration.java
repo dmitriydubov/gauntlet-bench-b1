@@ -2,13 +2,13 @@ package com.example.checkout.acceptance;
 
 import io.cucumber.spring.CucumberContextConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 
 /**
- * One Spring context for all scenarios (cucumber-spring). Put step definitions in this package
- * (acceptance.glue in gauntlet/config/gauntlet.properties). Add Testcontainers here if the service
- * needs a real database or broker, and clean state in a @Before hook so scenarios stay independent.
+ * Один контекст Spring на прогон Cucumber; состояние хранилищ и часов сбрасывается в {@code @Before}.
  */
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(AcceptanceTestConfig.class)
 public class CucumberSpringConfiguration {
 }

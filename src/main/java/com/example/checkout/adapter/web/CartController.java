@@ -2,14 +2,17 @@ package com.example.checkout.adapter.web;
 
 import com.example.checkout.adapter.web.ApiViews.AddItemRequest;
 import com.example.checkout.adapter.web.ApiViews.CartView;
+import com.example.checkout.adapter.web.PromoViews.PromoCheckView;
 import com.example.checkout.application.CartService;
 import com.example.checkout.application.CheckoutException;
+import com.example.checkout.application.PromoApplicabilityService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -18,9 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 class CartController {
 
     private final CartService carts;
+    private final PromoApplicabilityService promoApplicability;
 
-    CartController(CartService carts) {
+    CartController(CartService carts, PromoApplicabilityService promoApplicability) {
         this.carts = carts;
+        this.promoApplicability = promoApplicability;
     }
 
     @PostMapping
@@ -40,5 +45,12 @@ class CartController {
     @GetMapping("/{cartId}")
     CartView get(@PathVariable String cartId) {
         return CartView.of(carts.get(cartId));
+    }
+
+    @GetMapping("/{cartId}/promo-check")
+    PromoCheckView checkPromo(
+            @PathVariable String cartId,
+            @RequestParam(name = "code", required = false) String code) {
+        return PromoViews.promoCheckView(promoApplicability.check(cartId, code));
     }
 }

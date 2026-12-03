@@ -1,0 +1,79 @@
+package com.example.checkout.adapter.web;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.example.checkout.adapter.memory.InMemoryCartRepository;
+import com.example.checkout.adapter.memory.InMemoryProductCatalog;
+import com.example.checkout.adapter.memory.InMemoryPromoCodeRepository;
+import com.example.checkout.adapter.web.ApiViews.AddItemRequest;
+import com.example.checkout.adapter.web.ApiViews.CartView;
+import com.example.checkout.adapter.web.PromoViews.CreatePromoCodeRequest;
+import com.example.checkout.adapter.web.PromoViews.PromoCheckView;
+import com.example.checkout.adapter.web.PromoViews.PromoCodeView;
+import com.example.checkout.application.CartService;
+import com.example.checkout.application.CatalogService;
+import com.example.checkout.application.CheckoutException;
+import com.example.checkout.application.PromoApplicabilityService;
+import com.example.checkout.application.PromoCodeService;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+
+class PromoWebAdapterTest {
+
+    private final InMemoryProductCatalog products = new InMemoryProductCatalog();
+    private final InMemoryCartRepository carts = new InMemoryCartRepository();
+    private final InMemoryPromoCodeRepository promoCodes = new InMemoryPromoCodeRepository();
+    private final AtomicInteger counter = new AtomicInteger();
+    private final CartService cartService = new CartService(carts, products, () -> "cart-" + counter.incrementAndGet());
+    private final PromoCodeService promoCodeService = new PromoCodeService(promoCodes);
+    private final PromoApplicabilityService applicabilityService = new PromoApplicabilityService(
+            carts, promoCodes, Clock.fixed(Instant.parse("2027-07-01T12:00:00Z"), ZoneOffset.UTC));
+    private final PromoCodeController promoController = new PromoCodeController(promoCodeService);
+    private final CartController cartController = new CartController(cartService, applicabilityService);
+
+    @Test
+    void promoControllerCreatesAndReadsPromoCodeViews() {
+        PromoCodeView created = promoController.create(new CreatePromoCodeRequest(
+                " summer10 ", "PERCENT", "10", "2027-06-01", "2027-08-31", 100, "1000", true));
+        assertEquals(new PromoCodeView(
+                "SUMMER10", "PERCENT", "10", "2027-06-01", "2027-08-31", 100, 0, "1000.00", true), created);
+        assertEquals(created, promoController.get("summer10"));
+
+        PromoCodeView fixed = promoController.create(new CreatePromoCodeRequest(
+                "fixed50", "FIXED", "50", "2027-06-01", "2027-06-01", 1, null, false));
+        assertEquals("FIXED", fixed.type());
+        assertEquals("50.00", fixed.value());
+        assertEquals("0.00", fixed.minOrderAmount());
+        assertFalse(fixed.active());
+    }
+
+    @Test
+    void cartControllerCreatesAddsGetsAndChecksPromo() {
+        new CatalogService(products).create("TEA-1", "Tea", "1000.00", false);
+        promoController.create(new CreatePromoCodeRequest(
+                "SUMMER10", "PERCENT", "10", "2027-06-01", "2027-08-31", 10, "500", true));
+
+        CartView created = cartController.create();
+        assertEquals("cart-1", created.id());
+        assertThrows(CheckoutException.class, () -> cartController.addItem(created.id(), new AddItemRequest("TEA-1", null)));
+
+        CartView updated = cartController.addItem(created.id(), new AddItemRequest("TEA-1", 1));
+        assertEquals("1000.00", updated.subtotal());
+        assertEquals(updated, cartController.get(created.id()));
+
+        PromoCheckView ok = cartController.checkPromo(created.id(), " summer10 ");
+        assertEquals("SUMMER10", ok.code());
+        assertTrue(ok.applicable());
+        assertNull(ok.reason());
+
+        PromoCheckView unknown = cartController.checkPromo(created.id(), "miss");
+        assertEquals(new PromoCheckView("MISS", false, "UNKNOWN_CODE"), unknown);
+    }
+}

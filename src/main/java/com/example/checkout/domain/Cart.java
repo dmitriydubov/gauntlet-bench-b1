@@ -40,4 +40,14 @@ public final class Cart {
     public Money subtotal() {
         return lines.values().stream().map(CartLine::total).reduce(Money.ZERO, Money::plus);
     }
+
+    /**
+     * Сумма строк корзины без акционных товаров ({@code promotional == false}).
+     */
+    public Money eligibleSubtotal() {
+        return lines.values().stream()
+                .filter(line -> !line.product().promotional())
+                .map(CartLine::total)
+                .reduce(Money.ZERO, Money::plus);
+    }
 }

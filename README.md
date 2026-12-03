@@ -15,8 +15,8 @@
 
 | Пакет | Что | От кого зависит |
 |---|---|---|
-| `domain` | `Money`, `Product`, `Cart`, `CartLine`, `Order` | ни от кого |
-| `application` | сервисы (`CatalogService`, `CartService`, `OrderService`), порты хранилищ, `CheckoutException` | `domain` |
+| `domain` | `Money`, `Product`, `Cart`, `CartLine`, `Order`, промокоды и правила их применимости | ни от кого |
+| `application` | сервисы (`CatalogService`, `CartService`, `OrderService`, `PromoCodeService`, `PromoApplicabilityService`), порты хранилищ, `CheckoutException` | `domain` |
 | `adapter.web` | HTTP API, JSON-представления, обработка ошибок | `application`, `domain` |
 | `adapter.memory` | хранилища в памяти | `application`, `domain` |
 | `config` | сборка приложения: бины сервисов, хранилищ, `Clock` | все остальные |
@@ -39,8 +39,12 @@
 | `GET /api/carts/{cartId}` | — | 200, корзина |
 | `POST /api/orders` | `{"cartId"}` | 201, заказ; 422 `EMPTY_CART` |
 | `GET /api/orders/{orderId}` | — | 200, заказ |
+| `POST /api/promo-codes` | `{"code", "type", "value", "validFrom", "validTo", "usageLimit", "minOrderAmount"?, "active"?}` | 201, промокод; 409 `DUPLICATE_CODE` |
+| `GET /api/promo-codes/{code}` | — | 200, промокод; 404 `NOT_FOUND` |
+| `GET /api/carts/{cartId}/promo-check?code={code}` | — | 200, `{"code", "applicable", "reason"}`; 400 `VALIDATION`, 404 `NOT_FOUND` |
 
 Корзина: `{"id", "items": [{"sku", "name", "price", "quantity", "total", "promotional"}], "subtotal"}`.
 Заказ: `{"id", "cartId", "items", "subtotal", "total", "createdAt"}`.
+Промокод: `{"code", "type", "value", "validFrom", "validTo", "usageLimit", "usedCount", "minOrderAmount", "active"}`. Даты действия (`validFrom`, `validTo`) оцениваются по календарным суткам `Europe/Moscow` включительно; код хранится и возвращается в верхнем регистре без краевых пробелов.
 
 Акционный товар (`promotional: true`) уже продаётся по специальной цене.
