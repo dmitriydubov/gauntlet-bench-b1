@@ -31,6 +31,17 @@ class CartTest {
         assertFalse(cart.isEmpty());
         assertEquals(List.of(new CartLine(TEA, 5), new CartLine(CUP, 1)), cart.lines());
         assertEquals(Money.parse("902.50"), cart.subtotal());
+        assertEquals(Money.parse("602.50"), cart.eligibleSubtotal());
+    }
+
+    @Test
+    void eligibleSubtotalExcludesPromotionalProducts() {
+        Cart cart = new Cart("c1");
+        assertEquals(Money.ZERO, cart.eligibleSubtotal());
+        cart.add(CUP, 2);
+        assertEquals(Money.ZERO, cart.eligibleSubtotal());
+        cart.add(TEA, 1);
+        assertEquals(Money.parse("120.50"), cart.eligibleSubtotal());
     }
 
     @Test
@@ -52,5 +63,47 @@ class CartTest {
                 java.time.Instant.parse("2027-01-01T00:00:00Z"));
         lines.clear();
         assertEquals(1, order.lines().size());
+    }
+
+    @Test
+    void concurrentAddsAndReadsStayConsistent() throws Exception {
+        Cart cart = new Cart("c1");
+        int iterations = 100;
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Future<?> writer = pool.submit(() -> {
+                await(start);
+                for (int i = 0; i < iterations; i++) {
+                    cart.add(new Product("SKU-" + i, "Item", Money.parse("1.00"), i % 2 == 0), 1);
+                }
+            });
+            java.util.concurrent.Future<?> reader = pool.submit(() -> {
+                await(start);
+                for (int i = 0; i < iterations; i++) {
+                    cart.eligibleSubtotal();
+                    cart.subtotal();
+                    cart.lines();
+                    cart.isEmpty();
+                }
+            });
+            start.countDown();
+            writer.get();
+            reader.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(iterations, cart.lines().size());
+        assertEquals(Money.parse("50.00"), cart.eligibleSubtotal());
+        assertEquals(Money.parse("100.00"), cart.subtotal());
+    }
+
+    private static void await(java.util.concurrent.CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 }

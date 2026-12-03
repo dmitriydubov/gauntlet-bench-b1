@@ -10,6 +10,7 @@ import java.util.Objects;
  */
 public final class Cart {
 
+    private final Object lock = new Object();
     private final String id;
     private final Map<String, CartLine> lines = new LinkedHashMap<>();
 
@@ -25,19 +26,39 @@ public final class Cart {
      * Adds the product. The same product again adds to the quantity of its line.
      */
     public void add(Product product, int quantity) {
-        lines.merge(product.sku(), new CartLine(product, quantity),
-                (line, added) -> new CartLine(line.product(), line.quantity() + added.quantity()));
+        synchronized (lock) {
+            lines.merge(product.sku(), new CartLine(product, quantity),
+                    (line, added) -> new CartLine(line.product(), line.quantity() + added.quantity()));
+        }
     }
 
     public List<CartLine> lines() {
-        return List.copyOf(lines.values());
+        synchronized (lock) {
+            return List.copyOf(lines.values());
+        }
     }
 
     public boolean isEmpty() {
-        return lines.isEmpty();
+        synchronized (lock) {
+            return lines.isEmpty();
+        }
     }
 
     public Money subtotal() {
-        return lines.values().stream().map(CartLine::total).reduce(Money.ZERO, Money::plus);
+        synchronized (lock) {
+            return lines.values().stream().map(CartLine::total).reduce(Money.ZERO, Money::plus);
+        }
+    }
+
+    /**
+     * Сумма строк корзины без акционных товаров ({@code promotional == false}).
+     */
+    public Money eligibleSubtotal() {
+        synchronized (lock) {
+            return lines.values().stream()
+                    .filter(line -> !line.product().promotional())
+                    .map(CartLine::total)
+                    .reduce(Money.ZERO, Money::plus);
+        }
     }
 }

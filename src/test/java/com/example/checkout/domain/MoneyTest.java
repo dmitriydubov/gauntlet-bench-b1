@@ -27,9 +27,16 @@ class MoneyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"10.005", "1.001", "abc", "", "  ", "1,50"})
+    @ValueSource(strings = {"10.005", "1.001", "abc", "", "  ", "1,50", "1e2", "1E2", "1e10000000", ".5", "5."})
     void anAmountThatIsNotRoublesAndKopecksIsRefused(String text) {
         assertThrows(IllegalArgumentException.class, () -> Money.parse(text));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  "})
+    void blankAmountIsRefusedAsEmpty(String text) {
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> Money.parse(text));
+        assertEquals("the amount is empty", error.getMessage());
     }
 
     @Test
@@ -68,6 +75,7 @@ class MoneyTest {
         assertTrue(Money.parse("9.99").compareTo(Money.parse("10")) < 0);
         assertEquals(0, Money.parse("10").compareTo(Money.parse("10.00")));
         assertEquals(Money.parse("10").hashCode(), Money.parse("10.00").hashCode());
+        assertNotEquals(Money.parse("10").hashCode(), Money.parse("10.01").hashCode());
         assertNotEquals(Money.parse("10"), Money.parse("10.01"));
         assertNotEquals(Money.parse("10"), "10.00");
         assertEquals(new BigDecimal("10.00"), Money.parse("10").amount());

@@ -92,7 +92,43 @@ class ApiTest {
         assertError(post("/api/carts/" + cartId + "/items", "{\"sku\":\"X\"}"), 400, "VALIDATION");
         assertError(post("/api/carts/" + cartId + "/items", "{\"sku\":\"NONE\",\"quantity\":1}"), 404, "NOT_FOUND");
         assertError(post("/api/orders", "{}"), 400, "VALIDATION");
+        assertError(post("/api/orders", "{\"cartId\":\"   \"}"), 400, "VALIDATION");
         assertError(post("/api/orders", "{\"cartId\":\"" + cartId + "\"}"), 422, "EMPTY_CART");
+    }
+
+    @Test
+    void promoCodeApiRejectsWrongJsonTypesAcceptsExplicitNullAndFormatsNotFoundDetail() throws Exception {
+        String base = "\"code\":\"TYPE10\",\"type\":\"PERCENT\",\"value\":\"10\",\"validFrom\":\"2027-06-01\","
+                + "\"validTo\":\"2027-08-31\",\"usageLimit\":10";
+        String[] badPayloads = {
+                "{" + base.replace("\"usageLimit\":10", "\"usageLimit\":1.9") + "}",
+                "{" + base.replace("\"usageLimit\":10", "\"usageLimit\":\"10\"") + "}",
+                "{" + base.replace("\"usageLimit\":10", "\"usageLimit\":\"\"") + "}",
+                "{" + base.replace("\"usageLimit\":10", "\"usageLimit\":true") + "}",
+                "{" + base + ",\"active\":\"\"}",
+                "{" + base + ",\"active\":\"null\"}",
+                "{" + base + ",\"active\":\"false\"}",
+                "{" + base + ",\"active\":0}",
+                "{" + base + ",\"active\":1}",
+                "{" + base.replace("\"value\":\"10\"", "\"value\":10") + "}",
+                "{" + base + ",\"minOrderAmount\":1000}",
+                "{" + base.replace("\"code\":\"TYPE10\"", "\"code\":1234") + "}"
+        };
+        for (String payload : badPayloads) {
+            Reply reply = post("/api/promo-codes", payload);
+            assertError(reply, 400, "VALIDATION");
+            assertEquals("body", reply.json().get("detail").asString(), reply.body());
+        }
+
+        Reply created = post("/api/promo-codes",
+                "{" + base + ",\"minOrderAmount\":null,\"active\":null}");
+        assertEquals(201, created.status(), created.body());
+        assertEquals("0.00", created.json().get("minOrderAmount").asString());
+        assertTrue(created.json().get("active").asBoolean());
+
+        Reply missing = get("/api/promo-codes/MISSING10");
+        assertError(missing, 404, "NOT_FOUND");
+        assertEquals("promo-code MISSING10", missing.json().get("detail").asString());
     }
 
     private static String sku() {
