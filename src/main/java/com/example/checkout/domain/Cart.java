@@ -72,16 +72,12 @@ public final class Cart {
     }
 
     /**
-     * Закрепляет нормализованный код промокода вместо прежнего и возвращает атомарный снимок корзины.
+     * Восстанавливает ранее сохранённый нормализованный код промокода при чтении корзины из хранилища.
      */
-    public CartSnapshot applyPromoCode(String normalizedCode) {
-        String code = Objects.requireNonNull(normalizedCode, "promoCode");
-        if (code.isBlank()) {
-            throw new IllegalArgumentException("promoCode must not be blank");
-        }
+    public void restorePromoCode(String normalizedCode) {
+        String code = requirePromoCode(normalizedCode);
         synchronized (lock) {
             this.promoCode = Optional.of(code);
-            return snapshot();
         }
     }
 
@@ -90,10 +86,7 @@ public final class Cart {
      */
     public PromoApplicationResult applyPromoIfApplicable(
             String normalizedCode, Optional<PromoCode> promo, Instant now) {
-        String code = Objects.requireNonNull(normalizedCode, "promoCode");
-        if (code.isBlank()) {
-            throw new IllegalArgumentException("promoCode must not be blank");
-        }
+        String code = requirePromoCode(normalizedCode);
         synchronized (lock) {
             PromoCheckResult check = PromoApplicabilityPolicy.evaluate(code, promo, eligibleSubtotal(), now);
             if (check.reason().isPresent()) {
@@ -123,5 +116,13 @@ public final class Cart {
         synchronized (lock) {
             return new CartSnapshot(id, List.copyOf(lines.values()), subtotal(), eligibleSubtotal(), promoCode);
         }
+    }
+
+    private static String requirePromoCode(String normalizedCode) {
+        String code = Objects.requireNonNull(normalizedCode, "promoCode");
+        if (code.isBlank()) {
+            throw new IllegalArgumentException("promoCode must not be blank");
+        }
+        return code;
     }
 }

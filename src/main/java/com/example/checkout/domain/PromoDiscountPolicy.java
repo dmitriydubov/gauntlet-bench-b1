@@ -34,7 +34,7 @@ public final class PromoDiscountPolicy {
     /**
      * Рассчитывает скидку и итог для уже подтверждённого применимого промокода без повторной проверки.
      */
-    public static CartPricing priceApplicable(CartSnapshot snapshot, PromoCode promo, PromoCheckResult check) {
+    static CartPricing priceApplicable(CartSnapshot snapshot, PromoCode promo, PromoCheckResult check) {
         Money discount = calculate(promo, snapshot.subtotal(), snapshot.eligibleSubtotal());
         return new CartPricing(snapshot, Optional.of(check), discount, snapshot.subtotal().minus(discount));
     }

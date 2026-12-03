@@ -89,7 +89,7 @@ class CartServiceTest {
             for (CartLine line : snapshot.lines()) {
                 copy.add(line.product(), line.quantity());
             }
-            snapshot.promoCode().ifPresent(copy::applyPromoCode);
+            snapshot.promoCode().ifPresent(copy::restorePromoCode);
             return Optional.of(copy);
         }
     }

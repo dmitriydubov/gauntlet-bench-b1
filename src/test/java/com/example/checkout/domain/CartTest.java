@@ -111,12 +111,12 @@ class CartTest {
         assertEquals(Money.parse("241.00"), initial.eligibleSubtotal());
         assertEquals(java.util.Optional.empty(), initial.promoCode());
 
-        CartSnapshot applied = cart.applyPromoCode("SUMMER10");
-        assertEquals(java.util.Optional.of("SUMMER10"), applied.promoCode());
+        cart.restorePromoCode("SUMMER10");
+        assertEquals(java.util.Optional.of("SUMMER10"), cart.snapshot().promoCode());
         assertEquals(java.util.Optional.of("SUMMER10"), cart.promoCode());
 
-        CartSnapshot replaced = cart.applyPromoCode("FIX200");
-        assertEquals(java.util.Optional.of("FIX200"), replaced.promoCode());
+        cart.restorePromoCode("FIX200");
+        assertEquals(java.util.Optional.of("FIX200"), cart.snapshot().promoCode());
         assertEquals(java.util.Optional.of("FIX200"), cart.promoCode());
 
         CartSnapshot removed = cart.removePromoCode();
@@ -124,8 +124,8 @@ class CartTest {
         assertEquals(java.util.Optional.empty(), cart.promoCode());
         assertEquals(java.util.Optional.empty(), cart.removePromoCode().promoCode());
 
-        assertThrows(NullPointerException.class, () -> cart.applyPromoCode(null));
-        assertThrows(IllegalArgumentException.class, () -> cart.applyPromoCode("   "));
+        assertThrows(NullPointerException.class, () -> cart.restorePromoCode(null));
+        assertThrows(IllegalArgumentException.class, () -> cart.restorePromoCode("   "));
     }
 
     @Test
@@ -136,7 +136,8 @@ class CartTest {
         CartSnapshot initial = cart.snapshot();
         assertThrows(UnsupportedOperationException.class, () -> initial.lines().clear());
 
-        CartSnapshot applied = cart.applyPromoCode("SUMMER10");
+        cart.restorePromoCode("SUMMER10");
+        CartSnapshot applied = cart.snapshot();
         assertEquals("c1", applied.id());
         assertEquals(2, applied.lines().size());
         assertEquals(Money.parse("541.00"), applied.subtotal());
@@ -147,9 +148,9 @@ class CartTest {
         assertEquals(Money.parse("541.00"), initial.subtotal());
         assertEquals(java.util.Optional.empty(), initial.promoCode());
 
-        assertThrows(NullPointerException.class, () -> cart.applyPromoCode(null));
-        assertThrows(IllegalArgumentException.class, () -> cart.applyPromoCode(""));
-        assertThrows(IllegalArgumentException.class, () -> cart.applyPromoCode("   "));
+        assertThrows(NullPointerException.class, () -> cart.restorePromoCode(null));
+        assertThrows(IllegalArgumentException.class, () -> cart.restorePromoCode(""));
+        assertThrows(IllegalArgumentException.class, () -> cart.restorePromoCode("   "));
         assertEquals(java.util.Optional.of("SUMMER10"), cart.promoCode());
 
         CartSnapshot removed = cart.removePromoCode();
@@ -176,7 +177,7 @@ class CartTest {
                 await(start);
                 for (int i = 0; i < iterations; i++) {
                     if (i % 2 == 0) {
-                        cart.applyPromoCode("CODE" + i);
+                        cart.restorePromoCode("CODE" + i);
                     } else {
                         cart.removePromoCode();
                     }
@@ -221,7 +222,7 @@ class CartTest {
                 java.time.LocalDate.of(2027, 8, 31), 10, 0, Money.parse("200.00"), true);
         Cart cart = new Cart("c1");
         cart.add(TEA, 1);
-        cart.applyPromoCode("OLD10");
+        cart.restorePromoCode("OLD10");
 
         assertThrows(NullPointerException.class, () -> cart.applyPromoIfApplicable(null, java.util.Optional.of(min200), now));
         assertThrows(IllegalArgumentException.class, () -> cart.applyPromoIfApplicable("  ", java.util.Optional.of(min200), now));
@@ -250,7 +251,7 @@ class CartTest {
     private static void verifyConcurrentApplyAtomicity(PromoCode promo, java.time.Instant now) throws Exception {
         Cart raceCart = new Cart("race");
         raceCart.add(TEA, 2);
-        raceCart.applyPromoCode("KEEP10");
+        raceCart.restorePromoCode("KEEP10");
         java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
