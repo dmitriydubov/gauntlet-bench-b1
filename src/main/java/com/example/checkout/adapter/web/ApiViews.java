@@ -1,17 +1,26 @@
 package com.example.checkout.adapter.web;
 
-import com.example.checkout.domain.Cart;
+import com.example.checkout.adapter.web.PromoViews.PromoCheckView;
 import com.example.checkout.domain.CartLine;
+import com.example.checkout.domain.CartPricing;
+import com.example.checkout.domain.CartSnapshot;
 import com.example.checkout.domain.Order;
 import com.example.checkout.domain.Product;
 import java.util.List;
 
 /**
- * The JSON shapes of the API. Amounts are strings with two decimal places, instants are ISO-8601 in UTC.
+ * JSON-представления HTTP API. Суммы передаются строками с двумя знаками после точки, время — ISO-8601 в UTC.
  */
 final class ApiViews {
 
     private ApiViews() {
+    }
+
+    static CartView cartView(CartPricing pricing) {
+        CartSnapshot cart = pricing.cart();
+        PromoCheckView promo = pricing.promo().map(PromoViews::promoCheckView).orElse(null);
+        return new CartView(cart.id(), LineView.of(cart.lines()), cart.subtotal().toString(),
+                cart.eligibleSubtotal().toString(), promo, pricing.discount().toString(), pricing.total().toString());
     }
 
     record ProductRequest(String sku, String name, String price, Boolean promotional) {
@@ -27,6 +36,9 @@ final class ApiViews {
     record AddItemRequest(String sku, Integer quantity) {
     }
 
+    record ApplyPromoCodeRequest(String code) {
+    }
+
     record LineView(String sku, String name, String price, int quantity, String total, boolean promotional) {
 
         static LineView of(CartLine line) {
@@ -40,11 +52,14 @@ final class ApiViews {
         }
     }
 
-    record CartView(String id, List<LineView> items, String subtotal) {
-
-        static CartView of(Cart cart) {
-            return new CartView(cart.id(), LineView.of(cart.lines()), cart.subtotal().toString());
-        }
+    record CartView(
+            String id,
+            List<LineView> items,
+            String subtotal,
+            String eligibleSubtotal,
+            PromoCheckView promo,
+            String discount,
+            String total) {
     }
 
     record PlaceOrderRequest(String cartId) {

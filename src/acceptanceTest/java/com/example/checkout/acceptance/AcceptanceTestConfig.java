@@ -19,6 +19,11 @@ public class AcceptanceTestConfig {
     }
 
     @Bean
+    AcceptanceCartState acceptanceCartState() {
+        return new AcceptanceCartState();
+    }
+
+    @Bean
     @Primary
     MutableClock acceptanceClock() {
         return new MutableClock();

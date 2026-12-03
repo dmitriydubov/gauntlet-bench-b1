@@ -42,6 +42,11 @@ final class AcceptanceClient {
         return send(request);
     }
 
+    Reply delete(String path) {
+        HttpRequest request = HttpRequest.newBuilder(uri(path)).DELETE().build();
+        return send(request);
+    }
+
     static String encodeSegment(String raw) {
         return URLEncoder.encode(raw, StandardCharsets.UTF_8).replace("+", "%20");
     }

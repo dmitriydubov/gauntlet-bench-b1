@@ -131,6 +131,90 @@ class ApiTest {
         assertEquals("promo-code MISSING10", missing.json().get("detail").asString());
     }
 
+    @Test
+    void cartPromoEndpointsSerializeNullFieldsAndRejectNonStringCode() throws Exception {
+        String tea = sku();
+        String code = "API" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        assertEquals(201, post("/api/products", product(tea, "1000.00", false)).status());
+        assertEquals(201, post("/api/promo-codes", "{\"code\":\"" + code
+                + "\",\"type\":\"PERCENT\",\"value\":\"10\",\"validFrom\":\"2020-01-01\",\"validTo\":\"2099-12-31\","
+                + "\"usageLimit\":10}").status());
+
+        Reply created = post("/api/carts", "");
+        assertEquals(201, created.status());
+        assertTrue(created.json().has("promo") && created.json().get("promo").isNull(), created.body());
+        assertEquals("0.00", created.json().get("eligibleSubtotal").asString());
+        assertEquals("0.00", created.json().get("discount").asString());
+        assertEquals("0.00", created.json().get("total").asString());
+        String cartId = created.json().get("id").asString();
+        assertEquals(200, post("/api/carts/" + cartId + "/items", "{\"sku\":\"" + tea + "\",\"quantity\":1}").status());
+
+        for (String badBody : new String[]{"", "{\"code\":123}", "{\"code\":true}"}) {
+            Reply bad = post("/api/carts/" + cartId + "/promo-code", badBody);
+            assertError(bad, 400, "VALIDATION");
+            assertEquals("body", bad.json().get("detail").asString(), bad.body());
+        }
+        Reply missingCode = post("/api/carts/" + cartId + "/promo-code", "{}");
+        assertError(missingCode, 400, "VALIDATION");
+        assertEquals("code", missingCode.json().get("detail").asString());
+
+        Reply applied = post("/api/carts/" + cartId + "/promo-code", "{\"code\":\" " + code.toLowerCase() + " \"}");
+        assertEquals(200, applied.status(), applied.body());
+        JsonNode promo = applied.json().get("promo");
+        assertEquals(code, promo.get("code").asString());
+        assertTrue(promo.get("applicable").asBoolean());
+        assertTrue(promo.has("reason") && promo.get("reason").isNull(), applied.body());
+        assertEquals("100.00", applied.json().get("discount").asString());
+        assertEquals("900.00", applied.json().get("total").asString());
+
+        Reply removed = delete("/api/carts/" + cartId + "/promo-code");
+        assertEquals(200, removed.status(), removed.body());
+        assertTrue(removed.json().has("promo") && removed.json().get("promo").isNull(), removed.body());
+        assertEquals("0.00", removed.json().get("discount").asString());
+        assertEquals("1000.00", removed.json().get("total").asString());
+    }
+
+    @Test
+    void cartPromoEndpointsHandleMixedCartGetAndRefusals() throws Exception {
+        String tea = sku();
+        String cup = sku();
+        String code = "MIX" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        assertEquals(201, post("/api/products", product(tea, "1000.00", false)).status());
+        assertEquals(201, post("/api/products", product(cup, "500.00", true)).status());
+        assertEquals(201, post("/api/promo-codes", "{\"code\":\"" + code
+                + "\",\"type\":\"PERCENT\",\"value\":\"10\",\"validFrom\":\"2020-01-01\",\"validTo\":\"2099-12-31\","
+                + "\"usageLimit\":10,\"minOrderAmount\":\"1000.00\"}").status());
+
+        String cartId = post("/api/carts", "").json().get("id").asString();
+        assertEquals(200, post("/api/carts/" + cartId + "/items", "{\"sku\":\"" + tea + "\",\"quantity\":1}").status());
+        assertEquals(200, post("/api/carts/" + cartId + "/items", "{\"sku\":\"" + cup + "\",\"quantity\":1}").status());
+
+        Reply beforePromo = get("/api/carts/" + cartId);
+        assertEquals(200, beforePromo.status(), beforePromo.body());
+        assertEquals("1500.00", beforePromo.json().get("subtotal").asString());
+        assertEquals("1000.00", beforePromo.json().get("eligibleSubtotal").asString());
+        assertTrue(beforePromo.json().has("promo") && beforePromo.json().get("promo").isNull(), beforePromo.body());
+        assertEquals("0.00", beforePromo.json().get("discount").asString());
+        assertEquals("1500.00", beforePromo.json().get("total").asString());
+
+        Reply applied = post("/api/carts/" + cartId + "/promo-code", "{\"code\":\"" + code + "\"}");
+        assertEquals(200, applied.status(), applied.body());
+        assertEquals("100.00", applied.json().get("discount").asString());
+        assertEquals("1400.00", applied.json().get("total").asString());
+
+        Reply refused = post("/api/carts/" + cartId + "/promo-code", "{\"code\":\"MISSING10\"}");
+        assertError(refused, 422, "PROMO_NOT_APPLICABLE");
+        assertEquals("UNKNOWN_CODE", refused.json().get("detail").asString());
+        assertEquals(code, get("/api/carts/" + cartId).json().get("promo").get("code").asString());
+
+        Reply missingApply = post("/api/carts/missing-cart/promo-code", "{\"code\":\"" + code + "\"}");
+        assertError(missingApply, 404, "NOT_FOUND");
+        assertEquals("cart missing-cart", missingApply.json().get("detail").asString());
+        Reply missingDelete = delete("/api/carts/missing-cart/promo-code");
+        assertError(missingDelete, 404, "NOT_FOUND");
+        assertEquals("cart missing-cart", missingDelete.json().get("detail").asString());
+    }
+
     private static String sku() {
         return "T-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
@@ -151,6 +235,10 @@ class ApiTest {
 
     private Reply get(String path) throws IOException, InterruptedException {
         return send(HttpRequest.newBuilder(uri(path)).GET().build());
+    }
+
+    private Reply delete(String path) throws IOException, InterruptedException {
+        return send(HttpRequest.newBuilder(uri(path)).DELETE().build());
     }
 
     private URI uri(String path) {

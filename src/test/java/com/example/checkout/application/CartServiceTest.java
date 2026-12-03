@@ -9,9 +9,9 @@ import com.example.checkout.adapter.memory.InMemoryCartRepository;
 import com.example.checkout.adapter.memory.InMemoryProductCatalog;
 import com.example.checkout.domain.Cart;
 import com.example.checkout.domain.CartLine;
+import com.example.checkout.domain.CartSnapshot;
 import com.example.checkout.domain.Money;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -72,23 +72,24 @@ class CartServiceTest {
 
     private static final class CopyingCartRepository implements CartRepository {
 
-        private final Map<String, List<CartLine>> stored = new HashMap<>();
+        private final Map<String, CartSnapshot> stored = new HashMap<>();
 
         @Override
         public void save(Cart cart) {
-            stored.put(cart.id(), cart.lines());
+            stored.put(cart.id(), cart.snapshot());
         }
 
         @Override
         public Optional<Cart> find(String id) {
-            List<CartLine> lines = stored.get(id);
-            if (lines == null) {
+            CartSnapshot snapshot = stored.get(id);
+            if (snapshot == null) {
                 return Optional.empty();
             }
             Cart copy = new Cart(id);
-            for (CartLine line : lines) {
+            for (CartLine line : snapshot.lines()) {
                 copy.add(line.product(), line.quantity());
             }
+            snapshot.promoCode().ifPresent(copy::restorePromoCode);
             return Optional.of(copy);
         }
     }

@@ -1,18 +1,21 @@
 package com.example.checkout.domain;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
- * A shopping cart: its lines in the order the products were first added.
+ * Корзина покупателя: строки товаров в порядке первого добавления и закреплённый промокод с потокобезопасным доступом.
  */
 public final class Cart {
 
     private final Object lock = new Object();
     private final String id;
     private final Map<String, CartLine> lines = new LinkedHashMap<>();
+    private Optional<String> promoCode = Optional.empty();
 
     public Cart(String id) {
         this.id = Objects.requireNonNull(id, "id");
@@ -23,7 +26,7 @@ public final class Cart {
     }
 
     /**
-     * Adds the product. The same product again adds to the quantity of its line.
+     * Добавляет товар в корзину. Повторное добавление того же SKU увеличивает количество в существующей строке.
      */
     public void add(Product product, int quantity) {
         synchronized (lock) {
@@ -60,5 +63,66 @@ public final class Cart {
                     .map(CartLine::total)
                     .reduce(Money.ZERO, Money::plus);
         }
+    }
+
+    public Optional<String> promoCode() {
+        synchronized (lock) {
+            return promoCode;
+        }
+    }
+
+    /**
+     * Восстанавливает ранее сохранённый нормализованный код промокода при чтении корзины из хранилища.
+     */
+    public void restorePromoCode(String normalizedCode) {
+        String code = requirePromoCode(normalizedCode);
+        synchronized (lock) {
+            this.promoCode = Optional.of(code);
+        }
+    }
+
+    /**
+     * Атомарно проверяет применимость промокода по текущей корзине, при успехе закрепляет его и рассчитывает скидку.
+     */
+    public PromoApplicationResult applyPromoIfApplicable(
+            String normalizedCode, Optional<PromoCode> promo, Instant now) {
+        String code = requirePromoCode(normalizedCode);
+        synchronized (lock) {
+            PromoCheckResult check = PromoApplicabilityPolicy.evaluate(code, promo, eligibleSubtotal(), now);
+            if (check.reason().isPresent()) {
+                return new PromoApplicationResult(check, Optional.empty());
+            }
+            this.promoCode = Optional.of(code);
+            CartSnapshot updated = snapshot();
+            CartPricing pricing = PromoDiscountPolicy.priceApplicable(updated, promo.orElseThrow(), check);
+            return new PromoApplicationResult(check, Optional.of(pricing));
+        }
+    }
+
+    /**
+     * Снимает закреплённый промокод и возвращает атомарный снимок корзины.
+     */
+    public CartSnapshot removePromoCode() {
+        synchronized (lock) {
+            this.promoCode = Optional.empty();
+            return snapshot();
+        }
+    }
+
+    /**
+     * Возвращает согласованный снимок строк, сумм и промокода корзины под одной блокировкой.
+     */
+    public CartSnapshot snapshot() {
+        synchronized (lock) {
+            return new CartSnapshot(id, List.copyOf(lines.values()), subtotal(), eligibleSubtotal(), promoCode);
+        }
+    }
+
+    private static String requirePromoCode(String normalizedCode) {
+        String code = Objects.requireNonNull(normalizedCode, "promoCode");
+        if (code.isBlank()) {
+            throw new IllegalArgumentException("promoCode must not be blank");
+        }
+        return code;
     }
 }

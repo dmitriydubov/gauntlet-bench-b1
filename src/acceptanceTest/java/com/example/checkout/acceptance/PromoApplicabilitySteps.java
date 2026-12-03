@@ -13,8 +13,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import tools.jackson.databind.JsonNode;
@@ -29,8 +27,7 @@ public class PromoApplicabilitySteps {
 
     private final AcceptanceClient client;
     private final MutableClock clock;
-    private String cartId;
-    private int skuCounter;
+    private final AcceptanceCartState state;
     private Reply lastReply;
     private Reply beforeReply;
     private Reply atReply;
@@ -41,9 +38,11 @@ public class PromoApplicabilitySteps {
     private Reply belowAmountReply;
 
     @Autowired
-    public PromoApplicabilitySteps(@Value("${local.server.port}") int port, MutableClock clock) {
+    public PromoApplicabilitySteps(
+            @Value("${local.server.port}") int port, MutableClock clock, AcceptanceCartState state) {
         this.client = new AcceptanceClient(port);
         this.clock = clock;
+        this.state = state;
     }
 
     @Дано("текущее время сервиса {string}")
@@ -54,35 +53,24 @@ public class PromoApplicabilitySteps {
     @Дано("существует промокод {string} с типом {string}, активностью {word}, сроком с {string} по {string} и минимальной суммой {string}")
     public void createPromo(String code, String type, String active, String validFrom, String validTo, String minOrder) {
         String value = "FIXED".equals(type) ? "500" : "10";
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("code", code);
-        body.put("type", type);
-        body.put("value", value);
-        body.put("validFrom", validFrom);
-        body.put("validTo", validTo);
-        body.put("usageLimit", 100);
-        body.put("minOrderAmount", minOrder);
-        body.put("active", AcceptanceClient.parseStrictBoolean(active));
-        Reply reply = client.postJson("/api/promo-codes", body);
-        assertEquals(201, reply.status(), reply.body());
+        state.createPromo(client, code, type, value, AcceptanceClient.parseStrictBoolean(active),
+                validFrom, validTo, minOrder);
     }
 
     @Дано("пустая корзина")
     public void createEmptyCart() {
-        cartId = newCart();
+        state.createCart(client);
     }
 
     @И("в корзине есть неакционный товар на сумму {string}")
     public void addNonPromotionalItem(String price) {
-        if (cartId == null) {
-            cartId = newCart();
-        }
-        addProductToCart(cartId, price, false, 1);
+        String targetCartId = state.ensureCart(client);
+        state.addProduct(client, targetCartId, price, false, 1);
     }
 
     @Когда("клиент проверяет применимость промокода с пробелами по краям вокруг кода {string}")
     public void checkWithSurroundingSpaces(String code) {
-        lastReply = client.get("/api/carts/" + cartId + "/promo-check?code="
+        lastReply = client.get("/api/carts/" + state.cartId() + "/promo-check?code="
                 + AcceptanceClient.encodeSegment("  " + code + "  "));
     }
 
@@ -163,7 +151,8 @@ public class PromoApplicabilitySteps {
     public void checkPriorityCase(String caseName) {
         clock.set(Instant.parse("2027-07-01T12:00:00Z"));
         String code = setupPriorityCase(caseName);
-        lastReply = client.get("/api/carts/" + cartId + "/promo-check?code=" + AcceptanceClient.encodeSegment(code));
+        lastReply = client.get("/api/carts/" + state.cartId() + "/promo-check?code="
+                + AcceptanceClient.encodeSegment(code));
     }
 
     @Тогда("ответ проверки имеет статус 200 с применимостью {word} и причиной {string}")
@@ -198,7 +187,7 @@ public class PromoApplicabilitySteps {
     }
 
     private String setupPriorityCase(String caseName) {
-        cartId = newCart();
+        String cartId = newCart();
         return switch (caseName) {
             case "промокода нет при пустой корзине" -> "MISSING10";
             case "неактивный промокод до даты начала при пустой корзине" -> {
@@ -251,22 +240,15 @@ public class PromoApplicabilitySteps {
 
     private Reply checkAt(String code, Instant instant) {
         clock.set(instant);
-        return client.get("/api/carts/" + cartId + "/promo-check?code=" + AcceptanceClient.encodeSegment(code));
+        return client.get("/api/carts/" + state.cartId() + "/promo-check?code=" + AcceptanceClient.encodeSegment(code));
     }
 
     private String newCart() {
-        Reply reply = client.postRaw("/api/carts", "");
-        assertEquals(201, reply.status(), reply.body());
-        return reply.json().get("id").asString();
+        return state.createCart(client).json().get("id").asString();
     }
 
     private void addProductToCart(String targetCartId, String price, boolean promotional, int quantity) {
-        String sku = "SKU-" + (++skuCounter);
-        Map<String, Object> product = Map.of("sku", sku, "name", "Item " + skuCounter, "price", price,
-                "promotional", promotional);
-        assertEquals(201, client.postJson("/api/products", product).status());
-        Map<String, Object> item = Map.of("sku", sku, "quantity", quantity);
-        assertEquals(200, client.postJson("/api/carts/" + targetCartId + "/items", item).status());
+        state.addProduct(client, targetCartId, price, promotional, quantity);
     }
 
     private static void assertCheckReply(Reply reply, boolean expectedApplicable, String expectedReason) {
