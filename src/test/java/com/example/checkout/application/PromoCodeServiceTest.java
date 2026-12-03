@@ -12,8 +12,11 @@ import com.example.checkout.domain.Money;
 import com.example.checkout.domain.PercentValue;
 import com.example.checkout.domain.PromoCode;
 import java.time.LocalDate;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -165,15 +168,22 @@ class PromoCodeServiceTest {
     }
 
     @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"", "   ", "missing10", "ß12"})
-    void throwsNotFoundForMissingPromoCode(String code) {
+    @MethodSource("missingCodes")
+    void throwsNotFoundForMissingPromoCode(String code, String expectedDetail) {
         service.create(validWithCode("SS12"));
         CheckoutException e = assertThrows(CheckoutException.class, () -> service.get(code));
         assertEquals(CheckoutException.Kind.NOT_FOUND, e.kind());
         assertEquals("NOT_FOUND", e.code());
-        String expectedDetail = code == null ? "promo-code " : "promo-code " + com.example.checkout.domain.PromoCodeRules.normalize(code);
         assertEquals(expectedDetail, e.detail());
+    }
+
+    private static Stream<Arguments> missingCodes() {
+        return Stream.of(
+                Arguments.of(null, "promo-code "),
+                Arguments.of("", "promo-code "),
+                Arguments.of("   ", "promo-code "),
+                Arguments.of("missing10", "promo-code MISSING10"),
+                Arguments.of("ß12", "promo-code ß12"));
     }
 
     @Test
