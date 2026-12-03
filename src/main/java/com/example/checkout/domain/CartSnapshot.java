@@ -12,4 +12,8 @@ public record CartSnapshot(
         Money subtotal,
         Money eligibleSubtotal,
         Optional<String> promoCode) {
+
+    public CartSnapshot {
+        lines = List.copyOf(lines);
+    }
 }

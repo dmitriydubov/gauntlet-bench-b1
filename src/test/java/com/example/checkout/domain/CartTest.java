@@ -204,6 +204,83 @@ class CartTest {
         assertEquals(iterations, cart.snapshot().lines().size());
     }
 
+    @Test
+    void cartSnapshotCopiesMutableLinesAndRejectsExternalMutation() {
+        List<CartLine> mutable = new java.util.ArrayList<>(List.of(new CartLine(TEA, 1)));
+        CartSnapshot snapshot = new CartSnapshot("c1", mutable, Money.parse("120.50"), Money.parse("120.50"),
+                java.util.Optional.empty());
+        mutable.clear();
+        assertEquals(1, snapshot.lines().size());
+        assertThrows(UnsupportedOperationException.class, () -> snapshot.lines().add(new CartLine(CUP, 1)));
+    }
+
+    @Test
+    void applyPromoIfApplicableMutatesOnlyWhenApplicableAndAtomicallyUnderConcurrency() throws Exception {
+        java.time.Instant now = java.time.Instant.parse("2027-07-01T12:00:00Z");
+        PromoCode min200 = new PromoCode("MIN200", new PercentValue(10), java.time.LocalDate.of(2027, 6, 1),
+                java.time.LocalDate.of(2027, 8, 31), 10, 0, Money.parse("200.00"), true);
+        Cart cart = new Cart("c1");
+        cart.add(TEA, 1);
+        cart.applyPromoCode("OLD10");
+
+        assertThrows(NullPointerException.class, () -> cart.applyPromoIfApplicable(null, java.util.Optional.of(min200), now));
+        assertThrows(IllegalArgumentException.class, () -> cart.applyPromoIfApplicable("  ", java.util.Optional.of(min200), now));
+        assertEquals(java.util.Optional.of("OLD10"), cart.promoCode());
+
+        PromoApplicationResult refused = cart.applyPromoIfApplicable("MIN200", java.util.Optional.of(min200), now);
+        assertEquals(java.util.Optional.of(PromoInapplicabilityReason.MIN_ORDER_NOT_MET), refused.check().reason());
+        assertTrue(refused.pricing().isEmpty());
+        assertEquals(java.util.Optional.of("OLD10"), cart.promoCode());
+
+        cart.add(TEA, 1);
+        cart.add(CUP, 1);
+        PromoApplicationResult ok = cart.applyPromoIfApplicable("MIN200", java.util.Optional.of(min200), now);
+        assertTrue(ok.check().reason().isEmpty());
+        CartPricing pricing = ok.pricing().orElseThrow();
+        assertEquals(java.util.Optional.of("MIN200"), cart.promoCode());
+        assertEquals(java.util.Optional.of("MIN200"), pricing.cart().promoCode());
+        assertEquals(Money.parse("541.00"), pricing.cart().subtotal());
+        assertEquals(Money.parse("241.00"), pricing.cart().eligibleSubtotal());
+        assertEquals(Money.parse("24.10"), pricing.discount());
+        assertEquals(Money.parse("516.90"), pricing.total());
+
+        verifyConcurrentApplyAtomicity(min200, now);
+    }
+
+    private static void verifyConcurrentApplyAtomicity(PromoCode promo, java.time.Instant now) throws Exception {
+        Cart raceCart = new Cart("race");
+        raceCart.add(TEA, 2);
+        raceCart.applyPromoCode("KEEP10");
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Future<?> mutator = pool.submit(() -> {
+                await(start);
+                for (int i = 0; i < 100; i++) {
+                    raceCart.add(TEA, i % 2 == 0 ? -1 : 1);
+                }
+            });
+            java.util.concurrent.Future<?> applier = pool.submit(() -> {
+                await(start);
+                for (int i = 0; i < 100; i++) {
+                    PromoApplicationResult res = raceCart.applyPromoIfApplicable("MIN200", java.util.Optional.of(promo), now);
+                    if (res.pricing().isPresent()) {
+                        CartPricing p = res.pricing().get();
+                        assertTrue(p.promo().orElseThrow().reason().isEmpty());
+                        assertEquals(java.util.Optional.of("MIN200"), p.cart().promoCode());
+                        assertTrue(p.cart().eligibleSubtotal().compareTo(Money.parse("200.00")) >= 0);
+                        assertEquals(p.cart().subtotal().minus(p.discount()), p.total());
+                    }
+                }
+            });
+            start.countDown();
+            mutator.get();
+            applier.get();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     private static void await(java.util.concurrent.CountDownLatch latch) {
         try {
             latch.await();

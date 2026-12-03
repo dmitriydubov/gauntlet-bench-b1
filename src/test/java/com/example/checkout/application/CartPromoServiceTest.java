@@ -155,10 +155,16 @@ class CartPromoServiceTest {
 
         Cart cart = persistentCarts.create();
         persistentCarts.addItem(cart.id(), "TEA-1", 1);
+        int savesBefore = copying.saveCount();
+        assertThrows(CheckoutException.class, () -> persistentPromo.apply(cart.id(), "MISSING10"));
+        assertEquals(savesBefore, copying.saveCount());
+
         persistentPromo.apply(cart.id(), "SUMMER10");
+        assertEquals(savesBefore + 1, copying.saveCount());
         assertEquals(Optional.of("SUMMER10"), persistentCarts.get(cart.id()).promoCode());
 
         persistentPromo.remove(cart.id());
+        assertEquals(savesBefore + 2, copying.saveCount());
         assertEquals(Optional.empty(), persistentCarts.get(cart.id()).promoCode());
     }
 
@@ -235,9 +241,15 @@ class CartPromoServiceTest {
     private static final class CopyingCartRepository implements CartRepository {
 
         private final Map<String, CartSnapshot> stored = new HashMap<>();
+        private int saves;
+
+        int saveCount() {
+            return saves;
+        }
 
         @Override
         public void save(Cart cart) {
+            saves++;
             stored.put(cart.id(), cart.snapshot());
         }
 

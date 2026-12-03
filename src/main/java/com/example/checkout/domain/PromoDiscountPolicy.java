@@ -32,6 +32,14 @@ public final class PromoDiscountPolicy {
     }
 
     /**
+     * Рассчитывает скидку и итог для уже подтверждённого применимого промокода без повторной проверки.
+     */
+    public static CartPricing priceApplicable(CartSnapshot snapshot, PromoCode promo, PromoCheckResult check) {
+        Money discount = calculate(promo, snapshot.subtotal(), snapshot.eligibleSubtotal());
+        return new CartPricing(snapshot, Optional.of(check), discount, snapshot.subtotal().minus(discount));
+    }
+
+    /**
      * Рассчитывает применимость закреплённого промокода, скидку и итог по атомарному снимку корзины.
      */
     public static CartPricing price(CartSnapshot snapshot, Optional<PromoCode> promo, Instant now) {
@@ -40,9 +48,9 @@ public final class PromoDiscountPolicy {
         }
         String code = snapshot.promoCode().get();
         PromoCheckResult check = PromoApplicabilityPolicy.evaluate(code, promo, snapshot.eligibleSubtotal(), now);
-        Money discount = check.reason().isPresent()
-                ? Money.ZERO
-                : calculate(promo.orElseThrow(), snapshot.subtotal(), snapshot.eligibleSubtotal());
-        return new CartPricing(snapshot, Optional.of(check), discount, snapshot.subtotal().minus(discount));
+        if (check.reason().isPresent()) {
+            return new CartPricing(snapshot, Optional.of(check), Money.ZERO, snapshot.subtotal());
+        }
+        return priceApplicable(snapshot, promo.orElseThrow(), check);
     }
 }

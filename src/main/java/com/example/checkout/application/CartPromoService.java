@@ -3,8 +3,7 @@ package com.example.checkout.application;
 import com.example.checkout.domain.Cart;
 import com.example.checkout.domain.CartPricing;
 import com.example.checkout.domain.CartSnapshot;
-import com.example.checkout.domain.PromoApplicabilityPolicy;
-import com.example.checkout.domain.PromoCheckResult;
+import com.example.checkout.domain.PromoApplicationResult;
 import com.example.checkout.domain.PromoCode;
 import com.example.checkout.domain.PromoCodeRules;
 import com.example.checkout.domain.PromoDiscountPolicy;
@@ -43,14 +42,12 @@ public final class CartPromoService {
         Cart cart = findCart(cartId);
         Instant now = clock.instant();
         Optional<PromoCode> promo = promoCodes.find(normalized);
-        PromoCheckResult check = PromoApplicabilityPolicy.evaluate(
-                normalized, promo, cart.snapshot().eligibleSubtotal(), now);
-        if (check.reason().isPresent()) {
-            throw CheckoutException.unprocessable(PROMO_NOT_APPLICABLE, check.reason().get().name());
+        PromoApplicationResult result = cart.applyPromoIfApplicable(normalized, promo, now);
+        if (result.pricing().isEmpty()) {
+            throw CheckoutException.unprocessable(PROMO_NOT_APPLICABLE, result.check().reason().orElseThrow().name());
         }
-        CartSnapshot updated = cart.applyPromoCode(normalized);
         carts.save(cart);
-        return PromoDiscountPolicy.price(updated, promo, now);
+        return result.pricing().get();
     }
 
     public CartPricing remove(String cartId) {

@@ -150,6 +150,18 @@ class PromoDiscountPolicyTest {
         assertEquals(Money.parse("200.00"), new FixedValue(Money.parse("500.00")).rawDiscount(Money.parse("200.00")));
     }
 
+    @Test
+    void priceApplicableComputesDiscountAndTotalFromPreEvaluatedCheck() {
+        CartSnapshot snapshot = new CartSnapshot("c3", List.of(), Money.parse("1500.00"), Money.parse("1000.00"),
+                Optional.of("FIX500"));
+        PromoCheckResult check = new PromoCheckResult("FIX500", Optional.empty());
+        CartPricing pricing = PromoDiscountPolicy.priceApplicable(snapshot, fixedPromo("FIX500", "500.00", 10, 0), check);
+        assertEquals(snapshot, pricing.cart());
+        assertEquals(Optional.of(check), pricing.promo());
+        assertEquals(Money.parse("450.00"), pricing.discount());
+        assertEquals(Money.parse("1050.00"), pricing.total());
+    }
+
     private static PromoCode percentPromo(String code, int percent, int limit, int used) {
         return new PromoCode(code, new PercentValue(percent), FROM, TO, limit, used, Money.ZERO, true);
     }

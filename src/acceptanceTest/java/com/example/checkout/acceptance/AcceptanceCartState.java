@@ -23,10 +23,6 @@ public final class AcceptanceCartState {
         return cartId;
     }
 
-    public void setCartId(String cartId) {
-        this.cartId = cartId;
-    }
-
     public String ensureCart(AcceptanceClient client) {
         if (cartId == null) {
             cartId = createCart(client).json().get("id").asString();

@@ -1,5 +1,6 @@
 package com.example.checkout.domain;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +82,27 @@ public final class Cart {
         synchronized (lock) {
             this.promoCode = Optional.of(code);
             return snapshot();
+        }
+    }
+
+    /**
+     * Атомарно проверяет применимость промокода по текущей корзине, при успехе закрепляет его и рассчитывает скидку.
+     */
+    public PromoApplicationResult applyPromoIfApplicable(
+            String normalizedCode, Optional<PromoCode> promo, Instant now) {
+        String code = Objects.requireNonNull(normalizedCode, "promoCode");
+        if (code.isBlank()) {
+            throw new IllegalArgumentException("promoCode must not be blank");
+        }
+        synchronized (lock) {
+            PromoCheckResult check = PromoApplicabilityPolicy.evaluate(code, promo, eligibleSubtotal(), now);
+            if (check.reason().isPresent()) {
+                return new PromoApplicationResult(check, Optional.empty());
+            }
+            this.promoCode = Optional.of(code);
+            CartSnapshot updated = snapshot();
+            CartPricing pricing = PromoDiscountPolicy.priceApplicable(updated, promo.orElseThrow(), check);
+            return new PromoApplicationResult(check, Optional.of(pricing));
         }
     }
 
