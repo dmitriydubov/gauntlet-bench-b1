@@ -64,4 +64,46 @@ class CartTest {
         lines.clear();
         assertEquals(1, order.lines().size());
     }
+
+    @Test
+    void concurrentAddsAndReadsStayConsistent() throws Exception {
+        Cart cart = new Cart("c1");
+        int iterations = 100;
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Future<?> writer = pool.submit(() -> {
+                await(start);
+                for (int i = 0; i < iterations; i++) {
+                    cart.add(new Product("SKU-" + i, "Item", Money.parse("1.00"), i % 2 == 0), 1);
+                }
+            });
+            java.util.concurrent.Future<?> reader = pool.submit(() -> {
+                await(start);
+                for (int i = 0; i < iterations; i++) {
+                    cart.eligibleSubtotal();
+                    cart.subtotal();
+                    cart.lines();
+                    cart.isEmpty();
+                }
+            });
+            start.countDown();
+            writer.get();
+            reader.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(iterations, cart.lines().size());
+        assertEquals(Money.parse("50.00"), cart.eligibleSubtotal());
+        assertEquals(Money.parse("100.00"), cart.subtotal());
+    }
+
+    private static void await(java.util.concurrent.CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
 }

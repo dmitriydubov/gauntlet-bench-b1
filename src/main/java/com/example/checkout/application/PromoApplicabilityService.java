@@ -22,11 +22,11 @@ public final class PromoApplicabilityService {
     }
 
     public PromoCheckResult check(String cartId, String rawCode) {
-        if (rawCode == null || rawCode.isBlank()) {
+        String normalized = rawCode == null ? "" : PromoCodeRules.normalize(rawCode);
+        if (normalized.isEmpty()) {
             throw CheckoutException.invalid("code");
         }
         Cart cart = carts.find(cartId).orElseThrow(() -> CheckoutException.notFound("cart", cartId));
-        String normalized = PromoCodeRules.normalize(rawCode);
         return PromoApplicabilityPolicy.evaluate(normalized, promoCodes.find(normalized), cart, clock.instant());
     }
 }

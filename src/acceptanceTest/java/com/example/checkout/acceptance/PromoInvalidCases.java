@@ -3,7 +3,7 @@ package com.example.checkout.acceptance;
 import java.util.Map;
 
 /**
- * Построение тел запросов для 35 невалидных случаев создания промокода.
+ * Построение тел запросов для 34 невалидных случаев создания промокода (битый JSON обрабатывается отдельно).
  */
 final class PromoInvalidCases {
 

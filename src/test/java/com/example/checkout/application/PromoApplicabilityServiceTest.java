@@ -32,7 +32,7 @@ class PromoApplicabilityServiceTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"", "   "})
+    @ValueSource(strings = {"", "   ", "\u2000"})
     void rejectsMissingOrBlankCodeBeforeCartLookup(String code) {
         CheckoutException e = assertThrows(CheckoutException.class, () -> service.check("missing-cart", code));
         assertEquals(CheckoutException.Kind.INVALID, e.kind());
@@ -61,5 +61,14 @@ class PromoApplicabilityServiceTest {
 
         PromoCheckResult unknown = service.check(cart.id(), " ab-1 ");
         assertEquals(new PromoCheckResult("AB-1", Optional.of(PromoInapplicabilityReason.UNKNOWN_CODE)), unknown);
+
+        promoCodeService.create(new CreatePromoCodeCommand(
+                "SS12", "PERCENT", "10", "2027-06-01", "2027-08-31", 10, "0.00", true));
+        assertEquals(new PromoCheckResult("ß12", Optional.of(PromoInapplicabilityReason.UNKNOWN_CODE)),
+                service.check(cart.id(), "ß12"));
+        assertEquals(new PromoCheckResult("\u0007", Optional.of(PromoInapplicabilityReason.UNKNOWN_CODE)),
+                service.check(cart.id(), "\u0007"));
+        assertEquals(new PromoCheckResult("\u0000", Optional.of(PromoInapplicabilityReason.UNKNOWN_CODE)),
+                service.check(cart.id(), "\u0000"));
     }
 }

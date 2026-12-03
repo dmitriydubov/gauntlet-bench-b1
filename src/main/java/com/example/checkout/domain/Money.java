@@ -3,6 +3,7 @@ package com.example.checkout.domain;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * An amount of roubles with kopecks: always two decimal places, rounded half-even when an operation needs it.
@@ -13,6 +14,7 @@ public final class Money implements Comparable<Money> {
     public static final Money ZERO = new Money(BigDecimal.ZERO);
 
     private static final int SCALE = 2;
+    private static final Pattern DECIMAL = Pattern.compile("[+-]?\\d+(?:\\.\\d+)?");
 
     private final BigDecimal amount;
 
@@ -25,21 +27,23 @@ public final class Money implements Comparable<Money> {
     }
 
     /**
-     * Reads an amount written with at most two decimal places ("100", "99.9", "0.05"). More decimal places are an
-     * error, not a rounding: a price of "10.005" is a mistake of whoever sent it.
+     * Reads a decimal amount with at most two decimal places ("100", "99.9", "0.05"); scientific notation and more
+     * than two significant decimal places are rejected.
      */
     public static Money parse(String text) {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("the amount is empty");
         }
-        BigDecimal value;
-        try {
-            value = new BigDecimal(text.trim());
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("not an amount: " + text, e);
+        return parseDecimal(text.strip());
+    }
+
+    private static Money parseDecimal(String trimmed) {
+        if (!DECIMAL.matcher(trimmed).matches()) {
+            throw new IllegalArgumentException("not an amount: " + trimmed);
         }
+        BigDecimal value = new BigDecimal(trimmed);
         if (value.stripTrailingZeros().scale() > SCALE) {
-            throw new IllegalArgumentException("more than two decimal places: " + text);
+            throw new IllegalArgumentException("more than two decimal places: " + trimmed);
         }
         return new Money(value);
     }

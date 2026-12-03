@@ -27,7 +27,7 @@ class MoneyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"10.005", "1.001", "abc", "", "  ", "1,50"})
+    @ValueSource(strings = {"10.005", "1.001", "abc", "", "  ", "1,50", "1e2", "1E2", "1e10000000", ".5", "5."})
     void anAmountThatIsNotRoublesAndKopecksIsRefused(String text) {
         assertThrows(IllegalArgumentException.class, () -> Money.parse(text));
     }

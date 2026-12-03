@@ -52,7 +52,8 @@ class PromoCodeServiceTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"", "   ", "ab1", "123456789012345678901", "AB-12", "AB 12", "ЛЕТО10"})
+    @ValueSource(strings = {"", "   ", "ab1", "123456789012345678901", "AB-12", "AB 12", "ЛЕТО10", "ß12", "ſ123", "ﬃ1",
+            "\u0000ab12\u0007"})
     void rejectsInvalidCode(String code) {
         CheckoutException e = assertThrows(CheckoutException.class, () -> service.create(validWithCode(code)));
         assertValidation(e, "code");
@@ -165,11 +166,14 @@ class PromoCodeServiceTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"", "   ", "MISSING10"})
+    @ValueSource(strings = {"", "   ", "missing10", "ß12"})
     void throwsNotFoundForMissingPromoCode(String code) {
+        service.create(validWithCode("SS12"));
         CheckoutException e = assertThrows(CheckoutException.class, () -> service.get(code));
         assertEquals(CheckoutException.Kind.NOT_FOUND, e.kind());
         assertEquals("NOT_FOUND", e.code());
+        String expectedDetail = code == null ? "promo-code " : "promo-code " + com.example.checkout.domain.PromoCodeRules.normalize(code);
+        assertEquals(expectedDetail, e.detail());
     }
 
     @Test

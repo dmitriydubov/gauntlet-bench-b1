@@ -13,14 +13,15 @@ public final class MutableClock extends Clock {
 
     private static final Instant DEFAULT_INSTANT = Instant.parse("2027-07-01T12:00:00Z");
 
-    private final AtomicReference<Instant> current = new AtomicReference<>(DEFAULT_INSTANT);
+    private final AtomicReference<Instant> current;
     private final ZoneId zone;
 
     public MutableClock() {
-        this(ZoneOffset.UTC);
+        this(new AtomicReference<>(DEFAULT_INSTANT), ZoneOffset.UTC);
     }
 
-    private MutableClock(ZoneId zone) {
+    private MutableClock(AtomicReference<Instant> current, ZoneId zone) {
+        this.current = current;
         this.zone = zone;
     }
 
@@ -39,7 +40,7 @@ public final class MutableClock extends Clock {
 
     @Override
     public Clock withZone(ZoneId newZone) {
-        return new MutableClock(newZone);
+        return new MutableClock(current, newZone);
     }
 
     @Override
