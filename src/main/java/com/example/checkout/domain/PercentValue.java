@@ -1,9 +1,13 @@
 package com.example.checkout.domain;
 
+import java.math.BigDecimal;
+
 /**
  * Процентная величина скидки (целое от 1 до 100).
  */
 public final class PercentValue implements PromoValue {
+
+    private static final int PERCENT_SCALE_SHIFT = 2;
 
     private final int percent;
 
@@ -23,6 +27,13 @@ public final class PercentValue implements PromoValue {
     @Override
     public String format() {
         return Integer.toString(percent);
+    }
+
+    @Override
+    public Money rawDiscount(Money eligibleSubtotal) {
+        return Money.of(eligibleSubtotal.amount()
+                .multiply(BigDecimal.valueOf(percent))
+                .movePointLeft(PERCENT_SCALE_SHIFT));
     }
 
     @Override

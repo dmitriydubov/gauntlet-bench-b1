@@ -85,6 +85,17 @@ class PromoApplicabilityPolicyTest {
                 PromoApplicabilityPolicy.evaluate("S", Optional.of(promo), exactMin, IN_RANGE).reason());
     }
 
+    @Test
+    void evaluatesDirectlyAgainstCapturedEligibleSubtotal() {
+        PromoCode promo = promo(true, LocalDate.of(2027, 6, 1), LocalDate.of(2027, 8, 31), 10, 0, "500.00");
+        assertEquals(Optional.of(PromoInapplicabilityReason.NO_ELIGIBLE_ITEMS),
+                PromoApplicabilityPolicy.evaluate("S", Optional.of(promo), Money.ZERO, IN_RANGE).reason());
+        assertEquals(Optional.of(PromoInapplicabilityReason.MIN_ORDER_NOT_MET),
+                PromoApplicabilityPolicy.evaluate("S", Optional.of(promo), Money.parse("499.99"), IN_RANGE).reason());
+        assertEquals(Optional.empty(),
+                PromoApplicabilityPolicy.evaluate("S", Optional.of(promo), Money.parse("500.00"), IN_RANGE).reason());
+    }
+
     private static Cart cartWithTea(int quantity) {
         Cart cart = new Cart("c1");
         cart.add(TEA, quantity);

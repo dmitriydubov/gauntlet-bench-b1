@@ -98,6 +98,81 @@ class CartTest {
         assertEquals(Money.parse("100.00"), cart.subtotal());
     }
 
+    @Test
+    void promoCodeAttachReplaceRemoveAndSnapshotStayConsistent() {
+        Cart cart = new Cart("c1");
+        cart.add(TEA, 2);
+        cart.add(CUP, 1);
+        assertEquals(java.util.Optional.empty(), cart.promoCode());
+        CartSnapshot initial = cart.snapshot();
+        assertEquals("c1", initial.id());
+        assertEquals(2, initial.lines().size());
+        assertEquals(Money.parse("541.00"), initial.subtotal());
+        assertEquals(Money.parse("241.00"), initial.eligibleSubtotal());
+        assertEquals(java.util.Optional.empty(), initial.promoCode());
+
+        CartSnapshot applied = cart.applyPromoCode("SUMMER10");
+        assertEquals(java.util.Optional.of("SUMMER10"), applied.promoCode());
+        assertEquals(java.util.Optional.of("SUMMER10"), cart.promoCode());
+
+        CartSnapshot replaced = cart.applyPromoCode("FIX200");
+        assertEquals(java.util.Optional.of("FIX200"), replaced.promoCode());
+        assertEquals(java.util.Optional.of("FIX200"), cart.promoCode());
+
+        CartSnapshot removed = cart.removePromoCode();
+        assertEquals(java.util.Optional.empty(), removed.promoCode());
+        assertEquals(java.util.Optional.empty(), cart.promoCode());
+        assertEquals(java.util.Optional.empty(), cart.removePromoCode().promoCode());
+
+        assertThrows(NullPointerException.class, () -> cart.applyPromoCode(null));
+        assertThrows(IllegalArgumentException.class, () -> cart.applyPromoCode("   "));
+    }
+
+    @Test
+    void concurrentMutationsAndSnapshotsPreserveLineTotalsInvariant() throws Exception {
+        Cart cart = new Cart("c1");
+        int iterations = 100;
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
+        try {
+            java.util.concurrent.Future<?> items = pool.submit(() -> {
+                await(start);
+                for (int i = 0; i < iterations; i++) {
+                    cart.add(new Product("S-" + i, "Item", Money.parse("2.00"), i % 2 == 0), 1);
+                }
+            });
+            java.util.concurrent.Future<?> promos = pool.submit(() -> {
+                await(start);
+                for (int i = 0; i < iterations; i++) {
+                    if (i % 2 == 0) {
+                        cart.applyPromoCode("CODE" + i);
+                    } else {
+                        cart.removePromoCode();
+                    }
+                }
+            });
+            java.util.concurrent.Future<?> snapshots = pool.submit(() -> {
+                await(start);
+                for (int i = 0; i < iterations; i++) {
+                    CartSnapshot snap = cart.snapshot();
+                    Money expectedSub = snap.lines().stream().map(CartLine::total).reduce(Money.ZERO, Money::plus);
+                    Money expectedElig = snap.lines().stream().filter(l -> !l.product().promotional())
+                            .map(CartLine::total).reduce(Money.ZERO, Money::plus);
+                    assertEquals(expectedSub, snap.subtotal());
+                    assertEquals(expectedElig, snap.eligibleSubtotal());
+                    assertTrue(snap.subtotal().compareTo(snap.eligibleSubtotal()) >= 0);
+                }
+            });
+            start.countDown();
+            items.get();
+            promos.get();
+            snapshots.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(iterations, cart.snapshot().lines().size());
+    }
+
     private static void await(java.util.concurrent.CountDownLatch latch) {
         try {
             latch.await();

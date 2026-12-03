@@ -10,10 +10,12 @@ import com.example.checkout.adapter.memory.InMemoryCartRepository;
 import com.example.checkout.adapter.memory.InMemoryProductCatalog;
 import com.example.checkout.adapter.memory.InMemoryPromoCodeRepository;
 import com.example.checkout.adapter.web.ApiViews.AddItemRequest;
+import com.example.checkout.adapter.web.ApiViews.ApplyPromoCodeRequest;
 import com.example.checkout.adapter.web.ApiViews.CartView;
 import com.example.checkout.adapter.web.PromoViews.CreatePromoCodeRequest;
 import com.example.checkout.adapter.web.PromoViews.PromoCheckView;
 import com.example.checkout.adapter.web.PromoViews.PromoCodeView;
+import com.example.checkout.application.CartPromoService;
 import com.example.checkout.application.CartService;
 import com.example.checkout.application.CatalogService;
 import com.example.checkout.application.CheckoutException;
@@ -33,10 +35,13 @@ class PromoWebAdapterTest {
     private final AtomicInteger counter = new AtomicInteger();
     private final CartService cartService = new CartService(carts, products, () -> "cart-" + counter.incrementAndGet());
     private final PromoCodeService promoCodeService = new PromoCodeService(promoCodes);
+    private final Clock clock = Clock.fixed(Instant.parse("2027-07-01T12:00:00Z"), ZoneOffset.UTC);
     private final PromoApplicabilityService applicabilityService = new PromoApplicabilityService(
-            carts, promoCodes, Clock.fixed(Instant.parse("2027-07-01T12:00:00Z"), ZoneOffset.UTC));
+            carts, promoCodes, clock);
+    private final CartPromoService cartPromoService = new CartPromoService(carts, promoCodes, clock);
     private final PromoCodeController promoController = new PromoCodeController(promoCodeService);
-    private final CartController cartController = new CartController(cartService, applicabilityService);
+    private final CartController cartController = new CartController(
+            cartService, applicabilityService, cartPromoService);
 
     @Test
     void promoControllerCreatesAndReadsPromoCodeViews() {
@@ -66,7 +71,22 @@ class PromoWebAdapterTest {
 
         CartView updated = cartController.addItem(created.id(), new AddItemRequest("TEA-1", 1));
         assertEquals("1000.00", updated.subtotal());
+        assertEquals("1000.00", updated.eligibleSubtotal());
+        assertNull(updated.promo());
+        assertEquals("0.00", updated.discount());
+        assertEquals("1000.00", updated.total());
         assertEquals(updated, cartController.get(created.id()));
+
+        CartView applied = cartController.applyPromo(created.id(), new ApplyPromoCodeRequest(" summer10 "));
+        assertEquals(new PromoCheckView("SUMMER10", true, null), applied.promo());
+        assertEquals("100.00", applied.discount());
+        assertEquals("900.00", applied.total());
+        assertEquals(applied, cartController.get(created.id()));
+
+        CartView removed = cartController.removePromo(created.id());
+        assertNull(removed.promo());
+        assertEquals("0.00", removed.discount());
+        assertEquals("1000.00", removed.total());
 
         PromoCheckView ok = cartController.checkPromo(created.id(), " summer10 ");
         assertEquals("SUMMER10", ok.code());

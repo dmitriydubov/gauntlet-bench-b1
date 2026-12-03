@@ -17,13 +17,18 @@ public final class PromoApplicabilityPolicy {
 
     public static PromoCheckResult evaluate(
             String normalizedCode, Optional<PromoCode> promo, Cart cart, Instant now) {
+        return evaluate(normalizedCode, promo, cart.eligibleSubtotal(), now);
+    }
+
+    public static PromoCheckResult evaluate(
+            String normalizedCode, Optional<PromoCode> promo, Money eligibleSubtotal, Instant now) {
         if (promo.isEmpty()) {
             return new PromoCheckResult(normalizedCode, Optional.of(PromoInapplicabilityReason.UNKNOWN_CODE));
         }
         PromoCode found = promo.get();
         LocalDate moscowToday = now.atZone(MOSCOW_ZONE).toLocalDate();
         Optional<PromoInapplicabilityReason> reason = checkPromoState(found, moscowToday)
-                .or(() -> checkCartEligibility(found, cart.eligibleSubtotal()));
+                .or(() -> checkCartEligibility(found, eligibleSubtotal));
         return new PromoCheckResult(normalizedCode, reason);
     }
 

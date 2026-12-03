@@ -28,6 +28,11 @@ public final class FixedValue implements PromoValue {
     }
 
     @Override
+    public Money rawDiscount(Money eligibleSubtotal) {
+        return Money.of(amount.amount().min(eligibleSubtotal.amount()));
+    }
+
+    @Override
     public boolean equals(Object other) {
         return other instanceof FixedValue that && amount.equals(that.amount);
     }

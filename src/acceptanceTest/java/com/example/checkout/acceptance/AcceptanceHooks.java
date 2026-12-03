@@ -10,16 +10,19 @@ public class AcceptanceHooks {
 
     private final ResettableStores stores;
     private final MutableClock clock;
+    private final AcceptanceCartState cartState;
 
     @Autowired
-    public AcceptanceHooks(ResettableStores stores, MutableClock clock) {
+    public AcceptanceHooks(ResettableStores stores, MutableClock clock, AcceptanceCartState cartState) {
         this.stores = stores;
         this.clock = clock;
+        this.cartState = cartState;
     }
 
     @Before
     public void resetState() {
         stores.reset();
         clock.reset();
+        cartState.reset();
     }
 }
