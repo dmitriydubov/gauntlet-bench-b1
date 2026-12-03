@@ -96,4 +96,40 @@ class PromoWebAdapterTest {
         PromoCheckView unknown = cartController.checkPromo(created.id(), "miss");
         assertEquals(new PromoCheckView("MISS", false, "UNKNOWN_CODE"), unknown);
     }
+
+    @Test
+    void cartViewMapsMixedCartEligibleSubtotalAndExpiredPromo() {
+        CatalogService catalog = new CatalogService(products);
+        catalog.create("TEA-1", "Tea", "500.00", false);
+        catalog.create("CUP-1", "Cup", "500.00", true);
+        promoController.create(new CreatePromoCodeRequest(
+                "FIX500", "FIXED", "500.00", "2027-06-01", "2027-08-31", 10, "0.00", true));
+
+        String cartId = cartController.create().id();
+        cartController.addItem(cartId, new AddItemRequest("TEA-1", 2));
+        CartView mixed = cartController.addItem(cartId, new AddItemRequest("CUP-1", 1));
+        assertEquals("1500.00", mixed.subtotal());
+        assertEquals("1000.00", mixed.eligibleSubtotal());
+        assertNull(mixed.promo());
+        assertEquals("0.00", mixed.discount());
+        assertEquals("1500.00", mixed.total());
+
+        CartView applied = cartController.applyPromo(cartId, new ApplyPromoCodeRequest("fix500"));
+        assertEquals("1500.00", applied.subtotal());
+        assertEquals("1000.00", applied.eligibleSubtotal());
+        assertEquals(new PromoCheckView("FIX500", true, null), applied.promo());
+        assertEquals("450.00", applied.discount());
+        assertEquals("1050.00", applied.total());
+
+        Clock expiredClock = Clock.fixed(Instant.parse("2027-08-31T21:00:00Z"), ZoneOffset.UTC);
+        CartController afterExpiry = new CartController(cartService,
+                new PromoApplicabilityService(carts, promoCodes, expiredClock),
+                new CartPromoService(carts, promoCodes, expiredClock));
+        CartView expired = afterExpiry.get(cartId);
+        assertEquals("1500.00", expired.subtotal());
+        assertEquals("1000.00", expired.eligibleSubtotal());
+        assertEquals(new PromoCheckView("FIX500", false, "EXPIRED"), expired.promo());
+        assertEquals("0.00", expired.discount());
+        assertEquals("1500.00", expired.total());
+    }
 }

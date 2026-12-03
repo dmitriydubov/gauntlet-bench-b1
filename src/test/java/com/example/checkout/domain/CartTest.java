@@ -129,6 +129,37 @@ class CartTest {
     }
 
     @Test
+    void snapshotIsImmutableAndInvalidPromoLeavesExistingCodeUnchanged() {
+        Cart cart = new Cart("c1");
+        cart.add(TEA, 2);
+        cart.add(CUP, 1);
+        CartSnapshot initial = cart.snapshot();
+        assertThrows(UnsupportedOperationException.class, () -> initial.lines().clear());
+
+        CartSnapshot applied = cart.applyPromoCode("SUMMER10");
+        assertEquals("c1", applied.id());
+        assertEquals(2, applied.lines().size());
+        assertEquals(Money.parse("541.00"), applied.subtotal());
+        assertEquals(Money.parse("241.00"), applied.eligibleSubtotal());
+        assertEquals(java.util.Optional.of("SUMMER10"), applied.promoCode());
+
+        cart.add(TEA, 1);
+        assertEquals(Money.parse("541.00"), initial.subtotal());
+        assertEquals(java.util.Optional.empty(), initial.promoCode());
+
+        assertThrows(NullPointerException.class, () -> cart.applyPromoCode(null));
+        assertThrows(IllegalArgumentException.class, () -> cart.applyPromoCode(""));
+        assertThrows(IllegalArgumentException.class, () -> cart.applyPromoCode("   "));
+        assertEquals(java.util.Optional.of("SUMMER10"), cart.promoCode());
+
+        CartSnapshot removed = cart.removePromoCode();
+        assertEquals("c1", removed.id());
+        assertEquals(Money.parse("661.50"), removed.subtotal());
+        assertEquals(Money.parse("361.50"), removed.eligibleSubtotal());
+        assertEquals(java.util.Optional.empty(), removed.promoCode());
+    }
+
+    @Test
     void concurrentMutationsAndSnapshotsPreserveLineTotalsInvariant() throws Exception {
         Cart cart = new Cart("c1");
         int iterations = 100;

@@ -92,6 +92,64 @@ class PromoDiscountPolicyTest {
         assertEquals(Money.parse("1000.00"), missingPricing.total());
     }
 
+    @Test
+    void priceUsesEligibleSubtotalForApplicabilityAndBothSubtotalsForDiscount() {
+        CartSnapshot mixedLow = new CartSnapshot("c2", List.of(), Money.parse("1500.00"), Money.parse("500.00"),
+                Optional.empty());
+        CartPricing withoutPromo = PromoDiscountPolicy.withoutPromo(mixedLow);
+        assertEquals(mixedLow, withoutPromo.cart());
+        assertEquals(Money.parse("1500.00"), withoutPromo.total());
+
+        CartSnapshot mixedMin = new CartSnapshot("c2", List.of(), Money.parse("1500.00"), Money.parse("500.00"),
+                Optional.of("MIN1000"));
+        PromoCode min1000 = new PromoCode("MIN1000", new PercentValue(10), FROM, TO, 10, 0,
+                Money.parse("1000.00"), true);
+        CartPricing rejected = PromoDiscountPolicy.price(mixedMin, Optional.of(min1000), IN_RANGE);
+        assertEquals(mixedMin, rejected.cart());
+        assertEquals(Optional.of(PromoInapplicabilityReason.MIN_ORDER_NOT_MET), rejected.promo().orElseThrow().reason());
+        assertEquals(Money.ZERO, rejected.discount());
+        assertEquals(Money.parse("1500.00"), rejected.total());
+
+        CartPricing percentOnMixed = PromoDiscountPolicy.price(
+                new CartSnapshot("c2", List.of(), Money.parse("1500.00"), Money.parse("500.00"), Optional.of("S10")),
+                Optional.of(percentPromo("S10", 10, 10, 0)), IN_RANGE);
+        assertEquals(Money.parse("50.00"), percentOnMixed.discount());
+        assertEquals(Money.parse("1450.00"), percentOnMixed.total());
+
+        CartPricing fixedCappedBySubtotal = PromoDiscountPolicy.price(
+                new CartSnapshot("c2", List.of(), Money.parse("1500.00"), Money.parse("1000.00"), Optional.of("F500")),
+                Optional.of(fixedPromo("F500", "500.00", 10, 0)), IN_RANGE);
+        assertEquals(Money.parse("450.00"), fixedCappedBySubtotal.discount());
+        assertEquals(Money.parse("1050.00"), fixedCappedBySubtotal.total());
+
+        CartPricing fixedCappedByEligible = PromoDiscountPolicy.price(
+                new CartSnapshot("c2", List.of(), Money.parse("1000.00"), Money.parse("200.00"), Optional.of("F500")),
+                Optional.of(fixedPromo("F500", "500.00", 10, 0)), IN_RANGE);
+        assertEquals(Money.parse("200.00"), fixedCappedByEligible.discount());
+        assertEquals(Money.parse("800.00"), fixedCappedByEligible.total());
+    }
+
+    @Test
+    void halfEvenCapBoundariesAndRawDiscountsHoldAtKopeckEdges() {
+        Money ten05 = Money.parse("10.05");
+        Money ten15 = Money.parse("10.15");
+        assertEquals(Money.parse("3.01"), PromoDiscountPolicy.calculate(fixedPromo("F1", "3.01", 10, 0), ten05, ten05));
+        assertEquals(Money.parse("3.02"), PromoDiscountPolicy.calculate(fixedPromo("F2", "3.02", 10, 0), ten05, ten05));
+        assertEquals(Money.parse("3.02"), PromoDiscountPolicy.calculate(fixedPromo("F3", "3.03", 10, 0), ten05, ten05));
+        assertEquals(Money.parse("3.02"), PromoDiscountPolicy.calculate(percentPromo("P50", 50, 10, 0), ten05, ten05));
+        assertEquals(Money.parse("3.03"), PromoDiscountPolicy.calculate(fixedPromo("F4", "3.03", 10, 0), ten15, ten15));
+        assertEquals(Money.parse("3.04"), PromoDiscountPolicy.calculate(fixedPromo("F5", "3.04", 10, 0), ten15, ten15));
+        assertEquals(Money.parse("3.04"), PromoDiscountPolicy.calculate(fixedPromo("F6", "3.05", 10, 0), ten15, ten15));
+        assertEquals(Money.parse("3.04"), PromoDiscountPolicy.calculate(percentPromo("P50", 50, 10, 0), ten15, ten15));
+
+        assertEquals(Money.ZERO, new PercentValue(1).rawDiscount(Money.parse("0.50")));
+        assertEquals(Money.parse("0.02"), new PercentValue(1).rawDiscount(Money.parse("1.50")));
+        assertEquals(Money.parse("200.00"), new PercentValue(100).rawDiscount(Money.parse("200.00")));
+        assertEquals(Money.parse("250.50"), new FixedValue(Money.parse("250.50")).rawDiscount(Money.parse("1000.00")));
+        assertEquals(Money.parse("200.00"), new FixedValue(Money.parse("200.00")).rawDiscount(Money.parse("200.00")));
+        assertEquals(Money.parse("200.00"), new FixedValue(Money.parse("500.00")).rawDiscount(Money.parse("200.00")));
+    }
+
     private static PromoCode percentPromo(String code, int percent, int limit, int used) {
         return new PromoCode(code, new PercentValue(percent), FROM, TO, limit, used, Money.ZERO, true);
     }
