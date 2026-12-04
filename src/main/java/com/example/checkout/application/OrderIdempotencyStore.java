@@ -9,7 +9,9 @@ import java.util.function.Supplier;
 public interface OrderIdempotencyStore {
 
     /**
-     * Выполняет создание заказа не более одного раза для успешного {@code idempotencyKey}.
+     * Выполняет {@code creator} не более одного раза для успешного {@code idempotencyKey}, сериализуя
+     * одновременные вызовы с тем же ключом. При наличии сохранённого заказа возвращает его со статусом
+     * {@code REPLAYED} без вызова {@code creator}; при исключении ключ остаётся свободным.
      */
-    OrderPlacementResult execute(String idempotencyKey, String cartId, Supplier<Order> creator);
+    OrderPlacementResult execute(String idempotencyKey, Supplier<Order> creator);
 }

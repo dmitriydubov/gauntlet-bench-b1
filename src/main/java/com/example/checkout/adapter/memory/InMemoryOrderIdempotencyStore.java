@@ -1,6 +1,5 @@
 package com.example.checkout.adapter.memory;
 
-import com.example.checkout.application.CheckoutException;
 import com.example.checkout.application.OrderIdempotencyStore;
 import com.example.checkout.application.OrderPlacementResult;
 import com.example.checkout.application.OrderPlacementStatus;
@@ -18,11 +17,11 @@ public final class InMemoryOrderIdempotencyStore implements OrderIdempotencyStor
     private final Map<String, KeySlot> slots = new ConcurrentHashMap<>();
 
     @Override
-    public OrderPlacementResult execute(String idempotencyKey, String cartId, Supplier<Order> creator) {
+    public OrderPlacementResult execute(String idempotencyKey, Supplier<Order> creator) {
         KeySlot slot = acquireSlot(idempotencyKey);
         try {
             synchronized (slot) {
-                return resolveInSlot(idempotencyKey, cartId, creator);
+                return resolveInSlot(idempotencyKey, creator);
             }
         } finally {
             releaseSlot(idempotencyKey);
@@ -48,10 +47,10 @@ public final class InMemoryOrderIdempotencyStore implements OrderIdempotencyStor
         });
     }
 
-    private OrderPlacementResult resolveInSlot(String idempotencyKey, String cartId, Supplier<Order> creator) {
+    private OrderPlacementResult resolveInSlot(String idempotencyKey, Supplier<Order> creator) {
         Order existing = completed.get(idempotencyKey);
         if (existing != null) {
-            return replayOrConflict(idempotencyKey, cartId, existing);
+            return new OrderPlacementResult(existing, OrderPlacementStatus.REPLAYED);
         }
         return createAndStore(idempotencyKey, creator);
     }
@@ -60,13 +59,6 @@ public final class InMemoryOrderIdempotencyStore implements OrderIdempotencyStor
         Order created = creator.get();
         completed.put(idempotencyKey, created);
         return new OrderPlacementResult(created, OrderPlacementStatus.CREATED);
-    }
-
-    private static OrderPlacementResult replayOrConflict(String idempotencyKey, String cartId, Order existing) {
-        if (!existing.cartId().equals(cartId)) {
-            throw CheckoutException.conflict("IDEMPOTENCY_CONFLICT", idempotencyKey);
-        }
-        return new OrderPlacementResult(existing, OrderPlacementStatus.REPLAYED);
     }
 
     private static final class KeySlot {

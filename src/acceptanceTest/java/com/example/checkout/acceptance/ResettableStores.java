@@ -105,7 +105,7 @@ public final class ResettableStores {
     }
 
     public OrderIdempotencyStore orderIdempotencyStore() {
-        return (String idempotencyKey, String cartId, Supplier<Order> creator) ->
-                idempotency.get().execute(idempotencyKey, cartId, creator);
+        return (String idempotencyKey, Supplier<Order> creator) ->
+                idempotency.get().execute(idempotencyKey, creator);
     }
 }

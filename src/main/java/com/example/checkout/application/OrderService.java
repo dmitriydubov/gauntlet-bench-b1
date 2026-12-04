@@ -29,11 +29,19 @@ public final class OrderService {
         }
         String key = idempotencyKey.get();
         requireIdempotencyKey(key);
-        return idempotencyStore.execute(key, cartId, () -> createAndSave(cartId));
+        return resolveIdempotent(cartId, key);
     }
 
     public Order get(String orderId) {
         return orders.find(orderId).orElseThrow(() -> CheckoutException.notFound("order", orderId));
+    }
+
+    private OrderPlacementResult resolveIdempotent(String cartId, String key) {
+        OrderPlacementResult result = idempotencyStore.execute(key, () -> createAndSave(cartId));
+        if (!result.order().cartId().equals(cartId)) {
+            throw CheckoutException.conflict("IDEMPOTENCY_CONFLICT", key);
+        }
+        return result;
     }
 
     private Order createAndSave(String cartId) {

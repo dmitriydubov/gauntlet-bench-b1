@@ -9,7 +9,7 @@ import com.example.checkout.acceptance.AcceptanceClient.Reply;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Проверки JSON-ответов заказов и счётчика использований промокодов в приёмочных тестах.
+ * Проверки JSON-ответов заказов и ошибок в приёмочных тестах.
  */
 final class OrderAssertions {
 

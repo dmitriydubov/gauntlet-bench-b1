@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.example.checkout.application.CheckoutException;
 import com.example.checkout.application.OrderPlacementResult;
 import com.example.checkout.application.OrderPlacementStatus;
 import com.example.checkout.domain.CartLine;
@@ -35,11 +34,11 @@ class InMemoryOrderIdempotencyStoreTest {
     private static final Product TEA = new Product("TEA-1", "Tea", Money.parse("100.00"), false);
 
     @Test
-    void createsReplaysConflictsAndCleansUpSlotAfterSuccessAndFailure() {
+    void createsReplaysAndCleansUpSlotAfterSuccess() {
         InMemoryOrderIdempotencyStore store = new InMemoryOrderIdempotencyStore();
         AtomicInteger calls = new AtomicInteger();
 
-        OrderPlacementResult created = store.execute("k1", "cart-1", () -> {
+        OrderPlacementResult created = store.execute("k1", () -> {
             assertEquals(1, store.activeSlotCount());
             return order("ord-" + calls.incrementAndGet(), "cart-1");
         });
@@ -47,7 +46,7 @@ class InMemoryOrderIdempotencyStoreTest {
         assertEquals("ord-1", created.order().id());
         assertEquals(0, store.activeSlotCount());
 
-        OrderPlacementResult replayed = store.execute("k1", "cart-1", () -> {
+        OrderPlacementResult replayed = store.execute("k1", () -> {
             calls.incrementAndGet();
             return order("ord-2", "cart-1");
         });
@@ -56,11 +55,10 @@ class InMemoryOrderIdempotencyStoreTest {
         assertEquals(1, calls.get());
         assertEquals(0, store.activeSlotCount());
 
-        CheckoutException conflict = assertThrows(CheckoutException.class,
-                () -> store.execute("k1", "cart-2", () -> order("ord-3", "cart-2")));
-        assertEquals(CheckoutException.Kind.CONFLICT, conflict.kind());
-        assertEquals("IDEMPOTENCY_CONFLICT", conflict.code());
-        assertEquals("k1", conflict.detail());
+        OrderPlacementResult secondKey = store.execute("k2", () ->
+                order("ord-" + calls.incrementAndGet(), "cart-2"));
+        assertEquals(OrderPlacementStatus.CREATED, secondKey.status());
+        assertEquals("ord-2", secondKey.order().id());
         assertEquals(0, store.activeSlotCount());
     }
 
@@ -77,17 +75,17 @@ class InMemoryOrderIdempotencyStoreTest {
         ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
             Future<?> first = pool.submit(() -> runWithSignal(firstEntered, () ->
-                    assertThrows(CheckoutException.class, () -> store.execute("k-fail", "cart-1", () -> {
+                    assertThrows(IllegalStateException.class, () -> store.execute("k-fail", () -> {
                         firstInside.set(true);
                         firstEntered.countDown();
                         await(releaseFirst);
-                        throw CheckoutException.unprocessable("EMPTY_CART", "cart-1");
+                        throw new IllegalStateException("creator failed");
                     }))));
             assertTrue(firstEntered.await(5, TimeUnit.SECONDS));
             assertTrue(firstInside.get());
 
             Future<OrderPlacementResult> second = submitAndAwaitBlocked(pool, secondInside::get, () ->
-                    callWithSignal(secondEntered, () -> store.execute("k-fail", "cart-1", () -> {
+                    callWithSignal(secondEntered, () -> store.execute("k-fail", () -> {
                         secondInside.set(true);
                         secondEntered.countDown();
                         await(releaseSecond);
@@ -102,7 +100,7 @@ class InMemoryOrderIdempotencyStoreTest {
 
             Future<OrderPlacementResult> third = submitAndAwaitBlocked(
                     pool, () -> thirdCreatorCalls.get() > 0,
-                    () -> store.execute("k-fail", "cart-1", () -> {
+                    () -> store.execute("k-fail", () -> {
                         thirdCreatorCalls.incrementAndGet();
                         return order("ord-duplicate", "cart-1");
                     }));

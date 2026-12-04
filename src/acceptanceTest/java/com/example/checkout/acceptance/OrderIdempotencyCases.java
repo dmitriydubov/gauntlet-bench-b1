@@ -8,13 +8,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.Callable;
+import tools.jackson.databind.JsonNode;
 
 /**
- * Подготовка и выполнение сценариев идемпотентности, конфликтов 409, освобождения ключа и валидации 400.
+ * Подготовка и выполнение сценариев идемпотентности, конфликтов 409 и освобождения ключа.
  */
 final class OrderIdempotencyCases {
 
@@ -64,7 +62,7 @@ final class OrderIdempotencyCases {
                 "2027-06-01", "2027-08-31", limit, "0.00");
         String cartId = cartWithItem("1000.00");
         assertEquals(200, applyPromo(cartId, promoCode).status());
-        List<java.util.concurrent.Callable<Reply>> tasks = new ArrayList<>();
+        List<Callable<Reply>> tasks = new ArrayList<>();
         for (int i = 0; i < totalRequests; i++) {
             tasks.add(() -> place(cartId, "concurrent-idem-key"));
         }
@@ -114,7 +112,7 @@ final class OrderIdempotencyCases {
     record KeyComparisonResult(Reply first, Reply second, Reply conflict, String exactKey) {
     }
 
-    record ConflictResult(tools.jackson.databind.JsonNode originalOrder, Reply conflictReply) {
+    record ConflictResult(JsonNode originalOrder, Reply conflictReply) {
     }
 
     List<Reply> recoveryCase(String caseName) {
@@ -172,7 +170,7 @@ final class OrderIdempotencyCases {
         return client.postJson("/api/orders", body);
     }
 
-    private static List<Reply> runParallel(List<java.util.concurrent.Callable<Reply>> tasks) {
+    private static List<Reply> runParallel(List<Callable<Reply>> tasks) {
         return OrderPromoCases.runParallel(tasks);
     }
 }

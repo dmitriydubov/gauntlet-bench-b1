@@ -164,11 +164,17 @@ class OrderServiceTest {
         assertEquals(OrderPlacementStatus.CREATED, differentTrim.status());
         assertNotEquals(first.order().id(), differentTrim.order().id());
 
-        CheckoutException conflict = assertThrows(CheckoutException.class,
+        CheckoutException conflictExisting = assertThrows(CheckoutException.class,
+                () -> orders.place(cart2.id(), Optional.of(key64)));
+        assertEquals(CheckoutException.Kind.CONFLICT, conflictExisting.kind());
+        assertEquals("IDEMPOTENCY_CONFLICT", conflictExisting.code());
+        assertEquals(key64, conflictExisting.detail());
+
+        CheckoutException conflictMissing = assertThrows(CheckoutException.class,
                 () -> orders.place("missing-cart", Optional.of(key64)));
-        assertEquals(CheckoutException.Kind.CONFLICT, conflict.kind());
-        assertEquals("IDEMPOTENCY_CONFLICT", conflict.code());
-        assertEquals(key64, conflict.detail());
+        assertEquals(CheckoutException.Kind.CONFLICT, conflictMissing.kind());
+        assertEquals("IDEMPOTENCY_CONFLICT", conflictMissing.code());
+        assertEquals(key64, conflictMissing.detail());
     }
 
     @Test
