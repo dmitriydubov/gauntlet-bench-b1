@@ -23,6 +23,18 @@ final class ApiViews {
                 cart.eligibleSubtotal().toString(), promo, pricing.discount().toString(), pricing.total().toString());
     }
 
+    static OrderView orderView(Order order) {
+        return new OrderView(
+                order.id(),
+                order.cartId(),
+                LineView.of(order.lines()),
+                order.subtotal().toString(),
+                order.promoCode().orElse(null),
+                order.discount().toString(),
+                order.total().toString(),
+                order.createdAt().toString());
+    }
+
     record ProductRequest(String sku, String name, String price, Boolean promotional) {
     }
 
@@ -62,15 +74,18 @@ final class ApiViews {
             String total) {
     }
 
-    record PlaceOrderRequest(String cartId) {
+    record PlaceOrderRequest(String cartId, String idempotencyKey) {
     }
 
-    record OrderView(String id, String cartId, List<LineView> items, String subtotal, String total, String createdAt) {
-
-        static OrderView of(Order order) {
-            return new OrderView(order.id(), order.cartId(), LineView.of(order.lines()), order.subtotal().toString(),
-                    order.total().toString(), order.createdAt().toString());
-        }
+    record OrderView(
+            String id,
+            String cartId,
+            List<LineView> items,
+            String subtotal,
+            String promoCode,
+            String discount,
+            String total,
+            String createdAt) {
     }
 
     record ErrorView(String error, String detail) {

@@ -78,12 +78,17 @@ class ApiTest {
 
         Reply order = post("/api/orders", "{\"cartId\":\"" + cartId + "\"}");
         assertEquals(201, order.status());
+        assertEquals("541.00", order.json().get("subtotal").asString());
+        assertTrue(order.json().has("promoCode") && order.json().get("promoCode").isNull(), order.body());
+        assertEquals("0.00", order.json().get("discount").asString());
         assertEquals("541.00", order.json().get("total").asString());
         assertEquals(2, order.json().get("items").size());
         Instant.parse(order.json().get("createdAt").asString());
 
         Reply again = get("/api/orders/" + order.json().get("id").asString());
         assertEquals(cartId, again.json().get("cartId").asString());
+        assertTrue(again.json().has("promoCode") && again.json().get("promoCode").isNull(), again.body());
+        assertEquals("0.00", again.json().get("discount").asString());
     }
 
     @Test
@@ -213,6 +218,44 @@ class ApiTest {
         Reply missingDelete = delete("/api/carts/missing-cart/promo-code");
         assertError(missingDelete, 404, "NOT_FOUND");
         assertEquals("cart missing-cart", missingDelete.json().get("detail").asString());
+    }
+
+    @Test
+    void orderApiEnforcesPromoUsageLimitIdempotencyAndStrictJsonTypes() throws Exception {
+        String tea = sku();
+        String code = "ORD" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        assertEquals(201, post("/api/products", product(tea, "1000.00", false)).status());
+        assertEquals(201, post("/api/promo-codes", "{\"code\":\"" + code
+                + "\",\"type\":\"PERCENT\",\"value\":\"10\",\"validFrom\":\"2020-01-01\",\"validTo\":\"2099-12-31\","
+                + "\"usageLimit\":1}").status());
+        String cartId = post("/api/carts", "").json().get("id").asString();
+        assertEquals(200, post("/api/carts/" + cartId + "/items", "{\"sku\":\"" + tea + "\",\"quantity\":1}").status());
+        assertEquals(200, post("/api/carts/" + cartId + "/promo-code", "{\"code\":\"" + code + "\"}").status());
+
+        for (String bad : new String[]{"", "[]", "{\"cartId\":123}", "{\"cartId\":\"" + cartId + "\",\"idempotencyKey\":123}"}) {
+            Reply r = post("/api/orders", bad);
+            assertError(r, 400, "VALIDATION");
+            assertEquals("body", r.json().get("detail").asString(), r.body());
+        }
+        String key = "key-" + UUID.randomUUID();
+        Reply created = post("/api/orders", "{\"cartId\":\"" + cartId + "\",\"idempotencyKey\":\"" + key + "\"}");
+        assertEquals(201, created.status(), created.body());
+        assertEquals(code, created.json().get("promoCode").asString());
+        assertEquals("100.00", created.json().get("discount").asString());
+        assertEquals("900.00", created.json().get("total").asString());
+
+        Reply replay = post("/api/orders", "{\"cartId\":\"" + cartId + "\",\"idempotencyKey\":\"" + key + "\"}");
+        assertEquals(200, replay.status(), replay.body());
+        assertEquals(created.json().get("id").asString(), replay.json().get("id").asString());
+        assertEquals(1, get("/api/promo-codes/" + code).json().get("usedCount").asInt());
+
+        Reply conflict = post("/api/orders", "{\"cartId\":\"missing\",\"idempotencyKey\":\"" + key + "\"}");
+        assertError(conflict, 409, "IDEMPOTENCY_CONFLICT");
+        assertEquals(key, conflict.json().get("detail").asString());
+
+        Reply limitReached = post("/api/orders", "{\"cartId\":\"" + cartId + "\"}");
+        assertError(limitReached, 422, "PROMO_NOT_APPLICABLE");
+        assertEquals("USAGE_LIMIT_REACHED", limitReached.json().get("detail").asString());
     }
 
     private static String sku() {
