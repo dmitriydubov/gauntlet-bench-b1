@@ -14,10 +14,20 @@ import com.example.checkout.domain.Money;
 import com.example.checkout.domain.Order;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 class OrderServiceTest {
 
@@ -182,7 +192,7 @@ class OrderServiceTest {
         new CatalogService(products).create("TEA-1", "Tea", "1000.00", false);
         promoCodeService.create(new CreatePromoCodeCommand(
                 "RACE5", "PERCENT", "10", "2027-06-01", "2027-08-31", 5, "0", true));
-        java.util.List<String> cartIds = new java.util.ArrayList<>();
+        List<String> cartIds = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
             Cart c = cartService.create();
             cartService.addItem(c.id(), "TEA-1", 1);
@@ -193,12 +203,12 @@ class OrderServiceTest {
         runConcurrentIdempotencyRace();
     }
 
-    private void runConcurrentUsageRace(java.util.List<String> cartIds, int limit) throws Exception {
-        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(cartIds.size());
-        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(cartIds.size());
+    private void runConcurrentUsageRace(List<String> cartIds, int limit) throws Exception {
+        CountDownLatch ready = new CountDownLatch(cartIds.size());
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(cartIds.size());
         try {
-            java.util.List<java.util.concurrent.Future<String>> futures = new java.util.ArrayList<>();
+            List<Future<String>> futures = new ArrayList<>();
             for (String cid : cartIds) {
                 futures.add(pool.submit(() -> {
                     ready.countDown();
@@ -214,9 +224,9 @@ class OrderServiceTest {
             }
             ready.await();
             go.countDown();
-            java.util.Set<String> created = new java.util.HashSet<>();
+            Set<String> created = new HashSet<>();
             int refused = 0;
-            for (java.util.concurrent.Future<String> f : futures) {
+            for (Future<String> f : futures) {
                 String res = f.get();
                 if (res.startsWith("OK:")) {
                     created.add(res);
@@ -239,11 +249,11 @@ class OrderServiceTest {
         cartService.addItem(cart.id(), "TEA-1", 1);
         cartPromoService.apply(cart.id(), "IDEMP1");
         int threads = 10;
-        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(threads);
-        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
         try {
-            java.util.List<java.util.concurrent.Future<OrderPlacementResult>> futures = new java.util.ArrayList<>();
+            List<Future<OrderPlacementResult>> futures = new ArrayList<>();
             for (int i = 0; i < threads; i++) {
                 futures.add(pool.submit(() -> {
                     ready.countDown();
@@ -255,8 +265,8 @@ class OrderServiceTest {
             go.countDown();
             int created = 0;
             int replayed = 0;
-            java.util.Set<String> orderIds = new java.util.HashSet<>();
-            for (java.util.concurrent.Future<OrderPlacementResult> f : futures) {
+            Set<String> orderIds = new HashSet<>();
+            for (Future<OrderPlacementResult> f : futures) {
                 OrderPlacementResult r = f.get();
                 orderIds.add(r.order().id());
                 if (r.status() == OrderPlacementStatus.CREATED) {
@@ -274,7 +284,7 @@ class OrderServiceTest {
         }
     }
 
-    private static void assertValidation(org.junit.jupiter.api.function.Executable action, String field) {
+    private static void assertValidation(Executable action, String field) {
         CheckoutException e = assertThrows(CheckoutException.class, action);
         assertEquals(CheckoutException.Kind.INVALID, e.kind());
         assertEquals("VALIDATION", e.code());
@@ -295,12 +305,12 @@ class OrderServiceTest {
         AtomicInteger ticks = new AtomicInteger();
         Clock stepping = new Clock() {
             @Override
-            public java.time.ZoneId getZone() {
+            public ZoneId getZone() {
                 return ZoneOffset.UTC;
             }
 
             @Override
-            public Clock withZone(java.time.ZoneId zone) {
+            public Clock withZone(ZoneId zone) {
                 return this;
             }
 

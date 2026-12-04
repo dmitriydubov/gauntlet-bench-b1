@@ -7,7 +7,6 @@ import com.example.checkout.adapter.memory.InMemoryProductCatalog;
 import com.example.checkout.adapter.memory.InMemoryPromoCodeRepository;
 import com.example.checkout.application.CartRepository;
 import com.example.checkout.application.OrderIdempotencyStore;
-import com.example.checkout.application.OrderPlacementResult;
 import com.example.checkout.application.OrderRepository;
 import com.example.checkout.application.ProductCatalog;
 import com.example.checkout.application.PromoCodeRepository;
