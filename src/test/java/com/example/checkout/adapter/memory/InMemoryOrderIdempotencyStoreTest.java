@@ -11,15 +11,22 @@ import com.example.checkout.domain.CartLine;
 import com.example.checkout.domain.Money;
 import com.example.checkout.domain.Order;
 import com.example.checkout.domain.Product;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 
 class InMemoryOrderIdempotencyStoreTest {
@@ -61,46 +68,96 @@ class InMemoryOrderIdempotencyStoreTest {
     void releasesKeyOnFailureAndKeepsSlotAliveForWaitingThread() throws Exception {
         InMemoryOrderIdempotencyStore store = new InMemoryOrderIdempotencyStore();
         CountDownLatch firstEntered = new CountDownLatch(1);
+        AtomicBoolean firstInside = new AtomicBoolean();
         CountDownLatch releaseFirst = new CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicReference<Thread> secondThread = new java.util.concurrent.atomic.AtomicReference<>();
-        CountDownLatch secondStarted = new CountDownLatch(1);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch secondEntered = new CountDownLatch(1);
+        AtomicBoolean secondInside = new AtomicBoolean();
+        CountDownLatch releaseSecond = new CountDownLatch(1);
+        AtomicInteger thirdCreatorCalls = new AtomicInteger();
+        ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
-            Future<?> first = pool.submit(() -> assertThrows(CheckoutException.class, () ->
-                    store.execute("k-fail", "cart-1", () -> {
+            Future<?> first = pool.submit(() -> runWithSignal(firstEntered, () ->
+                    assertThrows(CheckoutException.class, () -> store.execute("k-fail", "cart-1", () -> {
+                        firstInside.set(true);
                         firstEntered.countDown();
                         await(releaseFirst);
                         throw CheckoutException.unprocessable("EMPTY_CART", "cart-1");
-                    })));
+                    }))));
             assertTrue(firstEntered.await(5, TimeUnit.SECONDS));
+            assertTrue(firstInside.get());
 
-            Future<OrderPlacementResult> second = pool.submit(() -> {
-                secondThread.set(Thread.currentThread());
-                secondStarted.countDown();
-                return store.execute("k-fail", "cart-1", () -> {
-                    assertEquals(1, store.activeSlotCount());
-                    return order("ord-after-fail", "cart-1");
-                });
-            });
-            assertTrue(secondStarted.await(5, TimeUnit.SECONDS));
-            waitUntilBlocked(secondThread.get());
+            Future<OrderPlacementResult> second = submitAndAwaitBlocked(pool, secondInside::get, () ->
+                    callWithSignal(secondEntered, () -> store.execute("k-fail", "cart-1", () -> {
+                        secondInside.set(true);
+                        secondEntered.countDown();
+                        await(releaseSecond);
+                        return order("ord-after-fail", "cart-1");
+                    })));
+
             releaseFirst.countDown();
             first.get(5, TimeUnit.SECONDS);
+            assertTrue(secondEntered.await(5, TimeUnit.SECONDS));
+            assertTrue(secondInside.get());
+            assertEquals(1, store.activeSlotCount());
+
+            Future<OrderPlacementResult> third = submitAndAwaitBlocked(
+                    pool, () -> thirdCreatorCalls.get() > 0,
+                    () -> store.execute("k-fail", "cart-1", () -> {
+                        thirdCreatorCalls.incrementAndGet();
+                        return order("ord-duplicate", "cart-1");
+                    }));
+
+            releaseSecond.countDown();
             OrderPlacementResult created = second.get(5, TimeUnit.SECONDS);
+            OrderPlacementResult replayed = third.get(5, TimeUnit.SECONDS);
             assertEquals(OrderPlacementStatus.CREATED, created.status());
             assertEquals("ord-after-fail", created.order().id());
+            assertEquals(OrderPlacementStatus.REPLAYED, replayed.status());
+            assertEquals(created.order(), replayed.order());
+            assertEquals(0, thirdCreatorCalls.get());
             assertEquals(0, store.activeSlotCount());
         } finally {
+            releaseFirst.countDown();
+            releaseSecond.countDown();
             pool.shutdownNow();
         }
     }
 
-    private static void waitUntilBlocked(Thread thread) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (thread.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
-            Thread.sleep(1);
+    private static <T> Future<T> submitAndAwaitBlocked(
+            ExecutorService pool, BooleanSupplier bypassedLock, Callable<T> action) throws InterruptedException {
+        AtomicReference<Thread> thread = new AtomicReference<>();
+        CountDownLatch started = new CountDownLatch(1);
+        Future<T> future = pool.submit(() -> {
+            thread.set(Thread.currentThread());
+            started.countDown();
+            return action.call();
+        });
+        assertTrue(started.await(5, TimeUnit.SECONDS));
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollDelay(Duration.ZERO)
+                .pollInterval(Duration.ofMillis(5))
+                .pollInSameThread()
+                .failFast("waiting thread bypassed or exited slot lock",
+                        () -> bypassedLock.getAsBoolean() || future.isDone())
+                .until(() -> thread.get().getState() == Thread.State.BLOCKED);
+        return future;
+    }
+
+    private static void runWithSignal(CountDownLatch signal, Runnable action) {
+        try {
+            action.run();
+        } finally {
+            signal.countDown();
         }
-        assertEquals(Thread.State.BLOCKED, thread.getState());
+    }
+
+    private static <T> T callWithSignal(CountDownLatch signal, Supplier<T> action) {
+        try {
+            return action.get();
+        } finally {
+            signal.countDown();
+        }
     }
 
     private static void await(CountDownLatch latch) {
