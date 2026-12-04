@@ -52,13 +52,19 @@ public final class AcceptanceCartState {
     public void createPromo(
             AcceptanceClient client, String code, String type, String value,
             boolean active, String validFrom, String validTo, String minOrder) {
+        createPromoWithLimit(client, code, type, value, active, validFrom, validTo, 100, minOrder);
+    }
+
+    public void createPromoWithLimit(
+            AcceptanceClient client, String code, String type, String value,
+            boolean active, String validFrom, String validTo, int usageLimit, String minOrder) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("code", code);
         body.put("type", type);
         body.put("value", value);
         body.put("validFrom", validFrom);
         body.put("validTo", validTo);
-        body.put("usageLimit", 100);
+        body.put("usageLimit", usageLimit);
         body.put("minOrderAmount", minOrder);
         body.put("active", active);
         Reply reply = client.postJson("/api/promo-codes", body);

@@ -10,7 +10,6 @@ import com.example.checkout.application.CartService;
 import com.example.checkout.application.CatalogService;
 import com.example.checkout.application.IdGenerator;
 import com.example.checkout.application.OrderRepository;
-import com.example.checkout.application.OrderService;
 import com.example.checkout.application.ProductCatalog;
 import com.example.checkout.application.PromoApplicabilityService;
 import com.example.checkout.application.PromoCodeRepository;
@@ -60,11 +59,6 @@ class CheckoutConfiguration {
     @Bean
     CartService cartService(CartRepository carts, ProductCatalog catalog, IdGenerator ids) {
         return new CartService(carts, catalog, ids);
-    }
-
-    @Bean
-    OrderService orderService(CartRepository carts, OrderRepository orders, IdGenerator ids, Clock clock) {
-        return new OrderService(carts, orders, ids, clock);
     }
 
     @Bean

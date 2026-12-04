@@ -59,10 +59,14 @@ class CartTest {
     @Test
     void anOrderKeepsItsOwnCopyOfTheLines() {
         List<CartLine> lines = new java.util.ArrayList<>(List.of(new CartLine(TEA, 1)));
-        Order order = new Order("o1", "c1", lines, Money.parse("120.50"), Money.parse("120.50"),
+        Order order = new Order("o1", "c1", lines, Money.parse("120.50"),
+                java.util.Optional.of("SUMMER10"), Money.parse("12.05"), Money.parse("108.45"),
                 java.time.Instant.parse("2027-01-01T00:00:00Z"));
         lines.clear();
         assertEquals(1, order.lines().size());
+        assertEquals(java.util.Optional.of("SUMMER10"), order.promoCode());
+        assertEquals(Money.parse("12.05"), order.discount());
+        assertEquals(Money.parse("108.45"), order.total());
     }
 
     @Test
